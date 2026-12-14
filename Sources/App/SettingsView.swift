@@ -173,7 +173,7 @@ struct SettingsView: View {
                 .padding(.top, 14)
             }
         }
-        .frame(width: 480, height: 560)
+        // No fixed frame: the window sizes itself to fit this content.
         .alert(language == "en" ? "Pro Features" : "专业版功能", isPresented: $showProAlert) {
             Button(language == "en" ? "OK" : "知道了", role: .cancel) {}
         } message: {

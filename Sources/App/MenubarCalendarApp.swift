@@ -410,9 +410,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Create new settings window with SwiftUI content.
         let hostingController = NSHostingController(rootView: SettingsView().environmentObject(manager))
-        
+
+        // Standard titled window (no fullSizeContentView): the system titlebar owns
+        // its own area, so the traffic-light buttons always receive clicks and the
+        // SwiftUI content can never intercept them.
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 520),
-                              styleMask: [.titled, .closable, .fullSizeContentView],
+                              styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)
         window.contentViewController = hostingController
@@ -422,7 +425,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.appearance = NSAppearance(named: .aqua)
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         
