@@ -1,0 +1,52 @@
+/* Localizable.strings — Chinese (Simplified) */
+
+/* Category names */
+"category.solar_terms" = "中国节气";
+"category.china_holiday" = "中国法定节假日";
+"category.australia" = "澳大利亚公共假期";
+"category.custom" = "自定义日历";
+
+/* Australian regions */
+"region.au.nsw" = "新南威尔士州 (NSW)";
+"region.au.vic" = "维多利亚州 (VIC)";
+"region.au.qld" = "昆士兰州 (QLD)";
+"region.au.sa" = "南澳大利亚州 (SA)";
+"region.au.wa" = "西澳大利亚州 (WA)";
+"region.au.act" = "首都领地 (ACT)";
+"region.au.tas" = "塔斯马尼亚州 (TAS)";
+"region.au.nt" = "北领地 (NT)";
+
+/* Menu bar display modes */
+"menubar.mode.iconOnly" = "仅图标";
+"menubar.mode.iconAndDate" = "图标 + 日期";
+"menubar.mode.iconAndTerm" = "图标 + 今日节气/假期名";
+
+/* Refresh intervals */
+"refresh.hourly" = "每小时";
+"refresh.daily" = "每天";
+"refresh.weekly" = "每周";
+
+/* Settings UI */
+"settings.au_region" = "澳大利亚公共假期";
+"settings.refresh_interval" = "刷新频率";
+"settings.menu_bar_display" = "菜单栏显示";
+"settings.custom_calendars" = "自定义日历";
+"settings.pro_features" = "高级功能";
+
+"settings.add_source" = "添加";
+"settings.source_name" = "名称";
+"settings.source_url" = "https://...";
+"settings.unlock_pro" = "解锁专业版";
+"settings.coming_soon" = "即将推出";
+
+/* Popover UI */
+"popover.today" = "今天";
+"popover.sidebar_toggle" = "显示/隐藏侧边栏";
+"popover.refresh_all" = "刷新所有日历";
+"popover.settings" = "设置";
+"popover.calendar_sources" = "日历源";
+
+/* Alerts */
+"alert.pro_title" = "专业版功能";
+"alert.pro_message" = "专业版功能（多日历同步、农历、提醒等）将在后续版本推出。";
+"alert.dismiss" = "知道了";
