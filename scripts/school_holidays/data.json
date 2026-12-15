@@ -1,0 +1,523 @@
+{
+  "generated_utc": "2026-12-15",
+  "source": "https://www.simplecalendar.com.au/school-term-dates/{state}/{year}",
+  "notes": "Breaks run from the day after a term ends to the day before the next term starts (includes weekends and pupil-free days), per simplecalendar.com.au; NSW uses the Eastern Division calendar.",
+  "states": {
+    "nsw": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-20",
+        "end": "2026-02-01"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-03",
+        "end": "2026-04-21"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-07-04",
+        "end": "2026-07-20"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-09-26",
+        "end": "2026-10-12"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-18",
+        "end": "2027-02-02"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-04-10",
+        "end": "2027-04-28"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-07-03",
+        "end": "2027-07-19"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-25",
+        "end": "2027-10-10"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2027-12-18",
+        "end": "2028-01-30"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2028-04-08",
+        "end": "2028-04-23"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2028-07-08",
+        "end": "2028-07-23"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2028-09-30",
+        "end": "2028-10-15"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2028-12-22",
+        "end": "2029-01-28"
+      }
+    ],
+    "vic": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-20",
+        "end": "2026-01-27"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-03",
+        "end": "2026-04-19"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-06-27",
+        "end": "2026-07-12"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-09-19",
+        "end": "2026-10-04"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-19",
+        "end": "2027-01-27"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-03-26",
+        "end": "2027-04-11"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-06-26",
+        "end": "2027-07-11"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-18",
+        "end": "2027-10-03"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2027-12-18",
+        "end": "2028-01-27"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2028-04-01",
+        "end": "2028-04-17"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2028-07-01",
+        "end": "2028-07-16"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2028-09-23",
+        "end": "2028-10-08"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2028-12-22",
+        "end": "2029-01-29"
+      }
+    ],
+    "qld": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-13",
+        "end": "2026-01-26"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-03",
+        "end": "2026-04-19"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-06-27",
+        "end": "2026-07-12"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-09-19",
+        "end": "2026-10-05"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-12",
+        "end": "2027-01-26"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-03-26",
+        "end": "2027-04-11"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-06-26",
+        "end": "2027-07-11"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-18",
+        "end": "2027-10-04"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2027-12-11",
+        "end": "2028-01-23"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2028-04-01",
+        "end": "2028-04-17"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2028-06-24",
+        "end": "2028-07-09"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2028-09-16",
+        "end": "2028-10-02"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2028-12-09",
+        "end": "2029-01-21"
+      }
+    ],
+    "sa": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-13",
+        "end": "2026-01-26"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-11",
+        "end": "2026-04-26"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-07-04",
+        "end": "2026-07-19"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-09-26",
+        "end": "2026-10-11"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-12",
+        "end": "2027-01-26"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-04-10",
+        "end": "2027-04-25"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-07-03",
+        "end": "2027-07-18"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-25",
+        "end": "2027-10-10"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2027-12-11",
+        "end": "2028-01-30"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2028-04-14",
+        "end": "2028-04-30"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2028-07-08",
+        "end": "2028-07-23"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2028-09-30",
+        "end": "2028-10-15"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2028-12-16",
+        "end": "2029-01-28"
+      }
+    ],
+    "wa": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-19",
+        "end": "2026-02-01"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-03",
+        "end": "2026-04-19"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-07-04",
+        "end": "2026-07-19"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-09-26",
+        "end": "2026-10-11"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-18",
+        "end": "2027-01-31"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-04-10",
+        "end": "2027-04-26"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-07-03",
+        "end": "2027-07-18"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-25",
+        "end": "2027-10-10"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2027-12-17",
+        "end": "2028-02-01"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2028-04-08",
+        "end": "2028-04-23"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2028-07-01",
+        "end": "2028-07-16"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2028-09-23",
+        "end": "2028-10-08"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2028-12-15",
+        "end": "2029-01-30"
+      }
+    ],
+    "act": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-19",
+        "end": "2026-02-01"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-03",
+        "end": "2026-04-20"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-07-04",
+        "end": "2026-07-20"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-09-26",
+        "end": "2026-10-12"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-19",
+        "end": "2027-02-01"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-04-10",
+        "end": "2027-04-27"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-07-03",
+        "end": "2027-07-19"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-25",
+        "end": "2027-10-11"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2027-12-18",
+        "end": "2028-02-08"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2028-04-08",
+        "end": "2028-04-25"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2028-07-08",
+        "end": "2028-07-24"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2028-09-30",
+        "end": "2028-10-16"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2028-12-23",
+        "end": "2029-02-06"
+      }
+    ],
+    "tas": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-19",
+        "end": "2026-02-04"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-18",
+        "end": "2026-05-03"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-07-11",
+        "end": "2026-07-26"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-10-03",
+        "end": "2026-10-18"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-19",
+        "end": "2027-02-03"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-04-10",
+        "end": "2027-04-25"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-07-03",
+        "end": "2027-07-18"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-25",
+        "end": "2027-10-10"
+      }
+    ],
+    "nt": [
+      {
+        "name": "Summer Holidays",
+        "start": "2025-12-12",
+        "end": "2026-01-28"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2026-04-03",
+        "end": "2026-04-13"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2026-06-20",
+        "end": "2026-07-13"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2026-09-19",
+        "end": "2026-10-05"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2026-12-11",
+        "end": "2027-01-26"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2027-04-03",
+        "end": "2027-04-12"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2027-06-19",
+        "end": "2027-07-12"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2027-09-18",
+        "end": "2027-10-04"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2027-12-10",
+        "end": "2028-01-24"
+      },
+      {
+        "name": "Autumn Holidays",
+        "start": "2028-04-08",
+        "end": "2028-04-18"
+      },
+      {
+        "name": "Winter Holidays",
+        "start": "2028-06-24",
+        "end": "2028-07-17"
+      },
+      {
+        "name": "Spring Holidays",
+        "start": "2028-09-23",
+        "end": "2028-10-09"
+      },
+      {
+        "name": "Summer Holidays",
+        "start": "2028-12-15",
+        "end": "2029-01-29"
+      }
+    ]
+  },
+  "gaps": [],
+  "pending": [
+    "tas/2027: Summer 2027 (Fri, 17 Dec onwards) — end date not yet published",
+    "tas/2028: page not published yet (404)"
+  ]
+}

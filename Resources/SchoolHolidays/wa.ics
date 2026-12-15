@@ -1,0 +1,138 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//MenubarCalendar//Australian School Holidays//EN
+X-WR-CALNAME:WA School Holidays
+X-WR-CALDESC:School term dates from simplecalendar.com.au\; reused per their terms\; not an official government publication.
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:school-holiday-wa-2025-12-19-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20251219
+DTEND;VALUE=DATE:20260202
+SUMMARY:WA Summer Holidays (2025–26)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2026-04-03-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260403
+DTEND;VALUE=DATE:20260420
+SUMMARY:WA Autumn Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2026-07-04-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260704
+DTEND;VALUE=DATE:20260720
+SUMMARY:WA Winter Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2026-09-26-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260926
+DTEND;VALUE=DATE:20261012
+SUMMARY:WA Spring Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2026-12-18-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20261218
+DTEND;VALUE=DATE:20270201
+SUMMARY:WA Summer Holidays (2026–27)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2027-04-10-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270410
+DTEND;VALUE=DATE:20270427
+SUMMARY:WA Autumn Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2027-07-03-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270703
+DTEND;VALUE=DATE:20270719
+SUMMARY:WA Winter Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2027-09-25-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270925
+DTEND;VALUE=DATE:20271011
+SUMMARY:WA Spring Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2027-12-17-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20271217
+DTEND;VALUE=DATE:20280202
+SUMMARY:WA Summer Holidays (2027–28)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2028-04-08-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20280408
+DTEND;VALUE=DATE:20280424
+SUMMARY:WA Autumn Holidays (2028)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2028-07-01-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20280701
+DTEND;VALUE=DATE:20280717
+SUMMARY:WA Winter Holidays (2028)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2028-09-23-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20280923
+DTEND;VALUE=DATE:20281009
+SUMMARY:WA Spring Holidays (2028)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-wa-2028-12-15-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20281215
+DTEND;VALUE=DATE:20290131
+SUMMARY:WA Summer Holidays (2028–29)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

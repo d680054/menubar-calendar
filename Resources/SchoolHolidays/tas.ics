@@ -1,0 +1,88 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//MenubarCalendar//Australian School Holidays//EN
+X-WR-CALNAME:TAS School Holidays
+X-WR-CALDESC:School term dates from simplecalendar.com.au\; reused per their terms\; not an official government publication.
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:school-holiday-tas-2025-12-19-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20251219
+DTEND;VALUE=DATE:20260205
+SUMMARY:TAS Summer Holidays (2025–26)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-tas-2026-04-18-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260418
+DTEND;VALUE=DATE:20260504
+SUMMARY:TAS Autumn Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-tas-2026-07-11-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260711
+DTEND;VALUE=DATE:20260727
+SUMMARY:TAS Winter Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-tas-2026-10-03-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20261003
+DTEND;VALUE=DATE:20261019
+SUMMARY:TAS Spring Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-tas-2026-12-19-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20261219
+DTEND;VALUE=DATE:20270204
+SUMMARY:TAS Summer Holidays (2026–27)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-tas-2027-04-10-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270410
+DTEND;VALUE=DATE:20270426
+SUMMARY:TAS Autumn Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-tas-2027-07-03-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270703
+DTEND;VALUE=DATE:20270719
+SUMMARY:TAS Winter Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-tas-2027-09-25-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270925
+DTEND;VALUE=DATE:20271011
+SUMMARY:TAS Spring Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

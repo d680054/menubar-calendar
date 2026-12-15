@@ -1,0 +1,138 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//MenubarCalendar//Australian School Holidays//EN
+X-WR-CALNAME:SA School Holidays
+X-WR-CALDESC:School term dates from simplecalendar.com.au\; reused per their terms\; not an official government publication.
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:school-holiday-sa-2025-12-13-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20251213
+DTEND;VALUE=DATE:20260127
+SUMMARY:SA Summer Holidays (2025–26)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2026-04-11-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260411
+DTEND;VALUE=DATE:20260427
+SUMMARY:SA Autumn Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2026-07-04-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260704
+DTEND;VALUE=DATE:20260720
+SUMMARY:SA Winter Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2026-09-26-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20260926
+DTEND;VALUE=DATE:20261012
+SUMMARY:SA Spring Holidays (2026)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2026-12-12-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20261212
+DTEND;VALUE=DATE:20270127
+SUMMARY:SA Summer Holidays (2026–27)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2027-04-10-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270410
+DTEND;VALUE=DATE:20270426
+SUMMARY:SA Autumn Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2027-07-03-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270703
+DTEND;VALUE=DATE:20270719
+SUMMARY:SA Winter Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2027-09-25-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20270925
+DTEND;VALUE=DATE:20271011
+SUMMARY:SA Spring Holidays (2027)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2027-12-11-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20271211
+DTEND;VALUE=DATE:20280131
+SUMMARY:SA Summer Holidays (2027–28)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2028-04-14-autumn-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20280414
+DTEND;VALUE=DATE:20280501
+SUMMARY:SA Autumn Holidays (2028)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2028-07-08-winter-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20280708
+DTEND;VALUE=DATE:20280724
+SUMMARY:SA Winter Holidays (2028)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2028-09-30-spring-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20280930
+DTEND;VALUE=DATE:20281016
+SUMMARY:SA Spring Holidays (2028)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:school-holiday-sa-2028-12-16-summer-holidays@menubar-calendar.local
+DTSTAMP:20261215T000000Z
+DTSTART;VALUE=DATE:20281216
+DTEND;VALUE=DATE:20290129
+SUMMARY:SA Summer Holidays (2028–29)
+CATEGORIES:SCHOOL_HOLIDAYS
+DESCRIPTION:School term dates from simplecalendar.com.au (https://www.simplecalendar.com.au/school-term-dates/)\, based on state education department publications. Reused under simplecalendar.com.au terms of use (personal and commercial). Not an official government publication.
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR
