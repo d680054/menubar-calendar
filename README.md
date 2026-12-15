@@ -1,5 +1,7 @@
 # MenubarCalendar — macOS 菜单栏日历应用
 
+> 下载安装：[GitHub Releases](https://github.com/d680054/menubar-calendar/releases/latest) · 下载页：<https://d680054.github.io/menubar-calendar/>
+
 一个轻量级 macOS 菜单栏日历应用，显示中国节气、中国法定节假日（含调休）和澳大利亚各州公共假期。支持自定义 ICS 订阅源，所有数据本地缓存，离线可用。
 
 ## 功能特性
