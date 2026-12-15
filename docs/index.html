@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MenubarCalendar 菜单栏日历 — 中国节气/节假日 · 澳洲公共假期与学校假期</title>
+<meta name="description" content="轻量原生 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期。免费下载，离线可用。">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<style>
+  :root {
+    --blue: #1677f6;
+    --blue-dark: #0b57cf;
+    --ink: #1b2430;
+    --muted: #5f6b7a;
+    --line: #e5eaf1;
+    --bg: #f6f8fc;
+    --card: #ffffff;
+    --orange: #ff9500;
+    --red: #f2564b;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+                 "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: #eef2f8;
+    padding: 0.15em 0.45em;
+    border-radius: 6px;
+  }
+  .wrap { width: min(1040px, calc(100% - 40px)); margin: 0 auto; }
+
+  /* Nav */
+  header.nav {
+    position: sticky; top: 0; z-index: 10;
+    background: rgba(246, 248, 252, 0.82);
+    backdrop-filter: saturate(160%) blur(14px);
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner { display: flex; align-items: center; gap: 14px; height: 60px; }
+  .nav-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); }
+  .nav-brand img { width: 28px; height: 28px; border-radius: 7px; }
+  .nav-links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
+  .nav-links a { color: var(--muted); }
+  .nav-links a:hover { color: var(--ink); text-decoration: none; }
+
+  /* Hero */
+  .hero { padding: 72px 0 48px; text-align: center; }
+  .hero-icon {
+    width: 116px; height: 116px; border-radius: 26px;
+    box-shadow: 0 18px 40px rgba(11, 87, 207, 0.28);
+    margin-bottom: 22px;
+  }
+  .hero h1 { font-size: clamp(32px, 5vw, 46px); letter-spacing: -0.02em; margin: 0 0 10px; }
+  .hero .sub {
+    font-size: clamp(16px, 2.2vw, 19px); color: var(--muted);
+    max-width: 640px; margin: 0 auto 30px;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: linear-gradient(180deg, #2b8ef9, var(--blue-dark));
+    color: #fff; font-weight: 650; font-size: 17px;
+    padding: 14px 28px; border-radius: 14px;
+    box-shadow: 0 12px 26px rgba(22, 119, 246, 0.32);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 16px 30px rgba(22, 119, 246, 0.38); }
+  .btn svg { width: 20px; height: 20px; }
+  .hero-meta { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
+  .hero-links { margin-top: 8px; font-size: 13.5px; }
+
+  /* Sections */
+  section { padding: 44px 0; }
+  section h2 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .section-sub { color: var(--muted); margin: 0 0 24px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); box-shadow: 0 6px 24px rgba(27, 36, 48, 0.05);
+  }
+
+  /* Install steps */
+  .steps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .step { padding: 22px 22px 24px; }
+  .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .step-num {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--blue); color: #fff; font-weight: 700; font-size: 14px;
+    display: grid; place-items: center; flex: none;
+  }
+  .step h3 { margin: 0; font-size: 17px; }
+  .step p { margin: 8px 0 0; color: var(--muted); font-size: 14.5px; }
+  .illus {
+    width: 100%; height: auto; display: block; margin: 4px 0 14px;
+    background: #f2f6fc; border: 1px solid var(--line); border-radius: 14px;
+  }
+  .tip {
+    margin-top: 18px; padding: 16px 18px;
+    border-left: 4px solid var(--orange);
+    background: #fff8ec; border-radius: 12px;
+    font-size: 14px; color: #6b4a12;
+  }
+  .tip strong { color: #4a3208; }
+  .tip pre {
+    margin: 8px 0 0; padding: 10px 12px; overflow-x: auto;
+    background: #2b3442; color: #e8eef7; border-radius: 10px;
+    font-size: 13px;
+  }
+
+  /* Showcase */
+  .showcase { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 24px; align-items: center; }
+  .shot {
+    border-radius: 18px; border: 1px solid var(--line);
+    background: #fff; box-shadow: 0 16px 40px rgba(27, 36, 48, 0.12);
+    width: 100%; height: auto; display: block;
+  }
+  .shot-cal { max-width: 330px; justify-self: center; }
+
+  /* Features */
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .feature { padding: 20px; }
+  .feature .ico {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center; font-size: 18px; margin-bottom: 12px;
+    background: #eaf3ff;
+  }
+  .feature h3 { margin: 0 0 6px; font-size: 16px; }
+  .feature p { margin: 0; font-size: 14px; color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
+  .dot-red { background: var(--red); }
+  .dot-blue { background: var(--blue); }
+  .dot-orange { background: var(--orange); }
+
+  /* FAQ */
+  details.faq {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px 20px; margin-bottom: 10px;
+  }
+  details.faq summary { cursor: pointer; font-weight: 600; list-style: none; }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
+  details.faq[open] summary::after { content: "–"; }
+  details.faq p { margin: 10px 0 0; color: var(--muted); font-size: 14.5px; }
+
+  footer {
+    border-top: 1px solid var(--line); margin-top: 30px;
+    padding: 28px 0 44px; font-size: 13px; color: var(--muted);
+  }
+  footer p { margin: 6px 0; }
+
+  @media (max-width: 820px) {
+    .steps, .showcase, .features { grid-template-columns: 1fr; }
+    .shot-cal { max-width: 280px; }
+    .nav-links { gap: 14px; }
+    .nav-links a.hide-sm { display: none; }
+  }
+</style>
+</head>
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.0.0">
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="nav-brand" href="#">
+      <img src="assets/icon.png" alt="MenubarCalendar 图标">
+      MenubarCalendar
+    </a>
+    <nav class="nav-links">
+      <a href="#install">安装</a>
+      <a href="#features" class="hide-sm">功能</a>
+      <a href="#faq" class="hide-sm">常见问题</a>
+      <a id="repoLink" href="#" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <img class="hero-icon" src="assets/icon.png" alt="MenubarCalendar 应用图标">
+      <h1>菜单栏日历</h1>
+      <p class="sub">轻量原生的 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，一抬眼就能看到。</p>
+      <a class="btn" id="downloadBtn" href="#" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/>
+        </svg>
+        下载 macOS 版 (.dmg)
+      </a>
+      <div class="hero-meta">免费 · v<span id="versionText">1.0.0</span> · macOS 13+ · Apple Silicon（M 系列）· 离线可用</div>
+      <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">查看全部版本 / SHA256 校验值</a></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>两步安装</h2>
+      <p class="section-sub">应用未经过 Apple 公证（没有 $99/年 的开发者账号），首次打开时系统会拦一下，按下面两步放行即可。</p>
+
+      <div class="steps">
+        <div class="card step">
+          <div class="step-head"><span class="step-num">1</span><h3>拖进「应用程序」</h3></div>
+          <svg class="illus" viewBox="0 0 420 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="把 MenubarCalendar 拖入 Applications 文件夹">
+            <rect x="16" y="14" width="388" height="142" rx="14" fill="#ffffff" stroke="#dbe4f0"/>
+            <circle cx="36" cy="32" r="4" fill="#ff5f57"/><circle cx="50" cy="32" r="4" fill="#febc2e"/><circle cx="64" cy="32" r="4" fill="#28c840"/>
+            <rect x="60" y="56" width="72" height="72" rx="16" fill="#1677f6"/>
+            <rect x="66" y="78" width="60" height="44" rx="9" fill="#fff"/>
+            <rect x="66" y="78" width="60" height="13" rx="6" fill="#f2564b"/>
+            <text x="96" y="116" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="22" font-weight="800" fill="#1b2430">15</text>
+            <text x="96" y="148" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="11" fill="#5f6b7a">MenubarCalendar</text>
+            <path d="M170 92h56m0 0-12-10m12 10-12 10" stroke="#1677f6" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="272" y="58" width="76" height="68" rx="14" fill="#eaf3ff" stroke="#b9d6fb"/>
+            <path d="M292 72h36l6 12v30a6 6 0 0 1-6 6h-42a6 6 0 0 1-6-6V78a6 6 0 0 1 6-6Z" fill="#1677f6"/>
+            <text x="310" y="104" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="15" font-weight="700" fill="#fff">A</text>
+            <text x="310" y="148" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="11" fill="#5f6b7a">Applications</text>
+          </svg>
+          <p>双击打开下载的 <code>MenubarCalendar.dmg</code>，把 <strong>MenubarCalendar</strong> 图标拖到旁边的 <strong>Applications</strong> 文件夹，然后推出磁盘映像。</p>
+        </div>
+
+        <div class="card step">
+          <div class="step-head"><span class="step-num">2</span><h3>首次打开时放行</h3></div>
+          <svg class="illus" viewBox="0 0 420 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="在系统设置隐私与安全性里点击仍要打开">
+            <rect x="16" y="14" width="388" height="142" rx="14" fill="#ffffff" stroke="#dbe4f0"/>
+            <rect x="34" y="34" width="120" height="102" rx="10" fill="#f2f6fc" stroke="#dbe4f0"/>
+            <circle cx="52" cy="54" r="7" fill="#1677f6"/><rect x="66" y="50" width="64" height="8" rx="4" fill="#c9d6e8"/>
+            <circle cx="52" cy="78" r="7" fill="#b9c6d8"/><rect x="66" y="74" width="52" height="8" rx="4" fill="#dde6f2"/>
+            <circle cx="52" cy="102" r="7" fill="#b9c6d8"/><rect x="66" y="98" width="58" height="8" rx="4" fill="#dde6f2"/>
+            <rect x="176" y="34" width="210" height="102" rx="10" fill="#fff" stroke="#dbe4f0"/>
+            <rect x="190" y="48" width="120" height="10" rx="5" fill="#e7edf5"/>
+            <text x="190" y="86" font-family="-apple-system,Helvetica,Arial" font-size="13" font-weight="700" fill="#1b2430">仍要打开</text>
+            <rect x="300" y="72" width="72" height="24" rx="12" fill="#1677f6"/>
+            <text x="336" y="88" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="11" font-weight="700" fill="#fff">仍要打开</text>
+            <text x="190" y="116" font-family="-apple-system,Helvetica,Arial" font-size="10" fill="#5f6b7a">系统设置 › 隐私与安全性</text>
+            <path d="M318 60v-12m0 0-5 5m5-5 5 5" stroke="#ff9500" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <p>第一次双击 App 会弹出“无法验证开发者”。点「完成」，然后打开 <strong>系统设置 → 隐私与安全性</strong>，在底部点「仍要打开」并输入密码即可。<br>也可以直接右键 App → 打开。</p>
+        </div>
+      </div>
+
+      <div class="tip">
+        <strong>如果提示“已损坏，无法打开”或“无法验证”：</strong>在终端执行下面的命令去掉隔离属性，再重新打开 App。
+        <pre>xattr -dr com.apple.quarantine /Applications/MenubarCalendar.app</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="showcase">
+    <div class="wrap showcase">
+      <img class="shot shot-cal" src="assets/screenshot-calendar.png" alt="菜单栏日历月视图截图：12 月学校假期以浅橙色圆角块显示">
+      <div>
+        <h2>一抬眼看到今天和假期</h2>
+        <p class="section-sub" style="margin-bottom:14px">常驻菜单栏，点击弹出月视图与农历。假期连续的日子用对应来源的浅色圆角标出，公共假期用彩色小圆点提示：</p>
+        <p style="font-size:14.5px;color:var(--muted);margin:0">
+          <span class="dot dot-orange"></span>澳大利亚学校假期（连续日期浅色圆角）<br>
+          <span class="dot dot-blue"></span>澳大利亚公共假期<br>
+          <span class="dot dot-red"></span>中国法定节假日（含调休）· 节气与农历
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>功能</h2>
+      <p class="section-sub">足够轻，没有账号、没有广告、没有联网依赖。</p>
+      <div class="features">
+        <div class="card feature">
+          <div class="ico">📅</div>
+          <h3>菜单栏与月视图</h3>
+          <p>多种菜单栏显示样式：日历页图标、纯日期、月日、星期+月日。点击弹出月视图，支持翻月、回到今天、ISO 周数。</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">🇦🇺</div>
+          <h3>澳洲公共假期 + 学校假期</h3>
+          <p>覆盖 8 个州/领地，州/领地在设置里一键切换。学校假期 2026–2028 年内置离线 ICS，包含 Autumn / Winter / Spring / Summer 全部学期假。</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">🇨🇳</div>
+          <h3>中国节假日与农历</h3>
+          <p>中国法定节假日（含调休）与二十四节气、农历日期，支持中英文界面切换。</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">🎨</div>
+          <h3>来源开关与着色</h3>
+          <p>设置里按来源单独开关，圆点与浅色背景按来源类别着色，同一天多个假期也能分辨。</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">📡</div>
+          <h3>离线缓存 / 自定义 ICS</h3>
+          <p>数据本地缓存，断网也能看；还可以添加任意 HTTPS 的 ICS 订阅链接。后台自动刷新可选每小时 / 每天 / 每周。</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">⚙️</div>
+          <h3>开机自启 · 原生态</h3>
+          <p>Swift + SwiftUI 原生应用，体积小、内存占用低；默认开机自启，无 Dock 图标，安静待在菜单栏。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>常见问题</h2>
+      <p class="section-sub">关于安装、兼容性和数据来源。</p>
+
+      <details class="faq">
+        <summary>为什么第一次打开提示“无法验证开发者”？</summary>
+        <p>应用没有购买 Apple 开发者账号（$99/年）做签名和公证，所以需要你在系统设置里手动放行一次，见上方“两步安装”。放行之后以后都可以正常打开。</p>
+      </details>
+      <details class="faq">
+        <summary>支持 Intel Mac 吗？</summary>
+        <p>当前构建为 Apple Silicon（arm64）版本，适用于 M1/M2/M3/M4 等芯片的 Mac，系统要求 macOS 13 或更高。Intel 机型需要自行用源码编译。</p>
+      </details>
+      <details class="faq">
+        <summary>应用在哪里打开设置？如何退出？</summary>
+        <p>点击菜单栏的日期图标，在弹出的日历右上角点「⋯」→「设置…」或「退出」；也可以右键菜单栏图标。</p>
+      </details>
+      <details class="faq">
+        <summary>数据来源是什么？准吗？</summary>
+        <p>澳大利亚公共假期与学校假期来自 <a href="https://www.simplecalendar.com.au/school-term-dates/" target="_blank" rel="noopener">simplecalendar.com.au</a>，该站依据各州教育部公布的信息整理；按其条款（允许个人与商业再利用）使用并署名，非官方出版物。学校假期的日期范围是“学期结束次日到下一学期开学前一天”，包含周末与 pupil-free days。中国节假日/节气来自公开的 ICS 源。</p>
+      </details>
+      <details class="faq">
+        <summary>会有自动更新吗？</summary>
+        <p>当前需要下载新版 dmg 覆盖安装；后续如用户增多，可接入 Sparkle 实现应用内自动更新（仍不需要 Apple 开发者账号）。</p>
+      </details>
+      <details class="faq">
+        <summary>如何卸载？</summary>
+        <p>退出应用后把 <code>/Applications/MenubarCalendar.app</code> 拖进废纸篓即可；如需清除设置，可删除 <code>~/Library/Application Support/MenubarCalendar</code> 和 <code>~/Library/Preferences/com.example.menubar-calendar.plist</code>。</p>
+      </details>
+      <details class="faq">
+        <summary>怎么自己从源码构建？</summary>
+        <p>需要 macOS 13+ 与 Xcode Command Line Tools。克隆仓库后执行 <code>./scripts/package-release.sh 1.0.0</code>，构建产物在 <code>dist/MenubarCalendar.dmg</code>。</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong>MenubarCalendar</strong> · 免费本地运行的菜单栏日历 · MIT License</p>
+    <p>数据来源：simplecalendar.com.au（澳大利亚公共/学校假期，按其条款署名使用，非官方出版物）；中国节假日与节气来自公开 ICS 源。</p>
+    <p><a id="repoLink2" href="#" target="_blank" rel="noopener">GitHub 源码与 Releases</a> · 下载页由 GitHub Pages 托管</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // ---- Config ----------------------------------------------------------
+  // If hosted on GitHub Pages (https://<user>.github.io/<repo>/), the repo
+  // and release URLs are detected automatically. Otherwise set data-repo on
+  // <body> above to "owner/repo".
+  const body = document.body;
+  const version = body.dataset.version || "1.0.0";
+  let repo = (body.dataset.repo || "").trim();
+
+  const host = location.hostname;
+  if (host.endsWith(".github.io")) {
+    const user = host.split(".")[0];
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    repo = seg ? `${user}/${seg}` : `${user}/${user}.github.io`;
+  }
+  if (!repo || repo.startsWith("YOUR_GITHUB/")) {
+    repo = repo || "YOUR_GITHUB/menubar-calendar";
+  }
+
+  const base = `https://github.com/${repo}`;
+  const downloadUrl = `${base}/releases/latest/download/MenubarCalendar.dmg`;
+  const releasesUrl = `${base}/releases/latest`;
+
+  document.getElementById("downloadBtn").href = downloadUrl;
+  document.getElementById("releaseLink").href = releasesUrl;
+  document.getElementById("repoLink").href = base;
+  document.getElementById("repoLink2").href = base;
+  document.getElementById("versionText").textContent = version;
+})();
+</script>
+</body>
+</html>

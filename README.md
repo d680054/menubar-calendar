@@ -40,6 +40,37 @@
 2. 组装 `.app` bundle（含 Info.plist、ad-hoc 签名）
 3. 输出到 `.build/MenubarCalendar.app`
 
+### 打包可分发 DMG（GitHub Releases，0 成本）
+
+```bash
+./scripts/package-release.sh 1.0.0
+```
+
+脚本会构建 app（带 `Resources/AppIcon.icns` 图标与版本号），并生成：
+
+- `dist/MenubarCalendar.dmg`：内含 `MenubarCalendar.app` 和 `Applications` 快捷方式（拖入即安装），固定文件名方便下载页链接到 `/releases/latest/download/MenubarCalendar.dmg`
+- `dist/MenubarCalendar.dmg.sha256`
+
+发布到 GitHub Releases 示例：
+
+```bash
+gh release create v1.0.0 dist/MenubarCalendar.dmg dist/MenubarCalendar.dmg.sha256 \
+  --title "MenubarCalendar v1.0.0" --notes "Release notes..."
+```
+
+### GitHub Pages 下载页
+
+页面模板在 `docs/index.html`（含两步安装图示、功能、FAQ 与截图资源 `docs/assets/`）。
+在仓库 **Settings → Pages → Build and deployment** 选择 `Deploy from a branch` → 分支 `main`、目录 `/docs` 即可。
+页面脚本会自动从 `https://<user>.github.io/<repo>/` 推断仓库地址并生成下载链接；若使用自定义域名或根路径，请修改 `docs/index.html` 中 `<body data-repo="owner/repo">`。
+
+### 重新生成应用图标
+
+```bash
+swift scripts/make-icon.swift /tmp/AppIcon.iconset
+iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
+```
+
 ### 运行应用
 
 ```bash
@@ -89,10 +120,16 @@ menubar-calendar/
 │       └── LocalizationHelper.swift # 本地化辅助函数
 ├── Resources/
 │   ├── Localizable.strings    # 中文字符串（可扩展为多语言）
+│   ├── AppIcon.icns           # 应用图标（由 scripts/make-icon.swift 生成）
 │   └── SchoolHolidays/        # 内置的各州学校假期 ICS（由脚本生成）
 ├── scripts/
 │   ├── build-app.sh           # 无 Xcode 构建脚本
+│   ├── make-icon.swift        # 生成 AppIcon.iconset / .icns
+│   ├── package-release.sh     # 打包可分发 DMG + SHA256
 │   └── school_holidays/       # 抓取、生成、验证学校假期数据（Python 3）
+├── docs/
+│   ├── index.html             # GitHub Pages 下载/安装引导单页模板
+│   └── assets/                # 下载页图标与截图
 └── README.md
 ```
 
