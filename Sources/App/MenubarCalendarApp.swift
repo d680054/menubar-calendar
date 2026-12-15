@@ -445,34 +445,39 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.delegate = self
         
         settingsWindow = window
-        // True geometric center of the main screen; NSWindow.center() sits a bit
-        // above middle, and we want the window dead-center by default.
-        if let screenFrame = NSScreen.main?.frame {
-            let size = window.frame.size
-            let origin = NSPoint(x: screenFrame.midX - size.width / 2,
-                                 y: screenFrame.midY - size.height / 2)
-            NSLog("settings centering: screen=\(screenFrame) size=\(size) origin=\(origin)")
-            window.setFrameOrigin(origin)
-        } else {
-            NSLog("settings centering: no NSScreen.main, falling back to center()")
-            window.center()
-        }
+        // Lay out the SwiftUI content first so `frame.size` is the real size
+        // before we compute the centered origin.
+        window.contentView?.layoutSubtreeIfNeeded()
+        centerSettingsWindow(window)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        // Re-assert the centered frame on the next runloop tick: when an
-        // LSUIElement app activates from the background, the system can move a
-        // freshly ordered-front window after makeKeyAndOrderFront returns.
-        DispatchQueue.main.async { [weak self] in
-            guard let win = self?.settingsWindow, win === window else { return }
-            if let screenFrame = NSScreen.main?.frame {
-                let size = win.frame.size
-                let origin = NSPoint(x: screenFrame.midX - size.width / 2,
-                                     y: screenFrame.midY - size.height / 2)
-                NSLog("settings re-center: frame=\(win.frame) -> origin=\(origin)")
-                win.setFrameOrigin(origin)
+        // Re-assert the centered frame on several early runloop ticks: SwiftUI
+        // can settle the window's real size a few ticks after ordering front
+        // (and macOS may shift a freshly shown LSUIElement window). If the
+        // initial origin was computed from a collapsed size, the window would
+        // grow down-right from the screen center.
+        for delay in [0.0, 0.05, 0.15, 0.35, 0.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let win = self?.settingsWindow, win === window, win.isVisible else { return }
+                self?.centerSettingsWindow(win)
             }
         }
+    }
+
+    /// Places the window dead-center on the main screen (true geometric center;
+    /// NSWindow.center() sits a little above middle). Uses the window's current
+    /// size, and skips degenerate sizes that would otherwise misplace it.
+    private func centerSettingsWindow(_ window: NSWindow) {
+        let size = window.frame.size
+        guard size.width > 50, size.height > 50 else { return }
+        guard let screenFrame = NSScreen.main?.frame else {
+            window.center()
+            return
+        }
+        let origin = NSPoint(x: screenFrame.midX - size.width / 2,
+                             y: screenFrame.midY - size.height / 2)
+        window.setFrameOrigin(origin)
     }
 
     @objc private func handleUpdateMenuBarTitle(_ notification: Notification) {

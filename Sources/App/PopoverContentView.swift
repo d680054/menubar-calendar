@@ -262,26 +262,43 @@ struct MonthGridView: View {
     }
 
     /// Events grouped by start-of-day date, each tagged with its source colour.
+    /// Within a day, public holidays sort before school holidays before custom
+    /// feeds (deterministic, so backgrounds/dots do not flicker between reloads).
     private var eventsByDay: [Date: [DayEvent]] {
         let cal = Calendar(identifier: .gregorian)
         var colorsBySource: [UUID: Color] = [:]
+        var categoriesBySource: [UUID: CalendarCategory] = [:]
         for source in manager.snapshot.sources {
             colorsBySource[source.id] = color(for: source.category)
+            categoriesBySource[source.id] = source.category
         }
 
         var result: [Date: [DayEvent]] = [:]
         for (sourceID, events) in manager.snapshot.eventsBySource {
             let color = colorsBySource[sourceID] ?? .gray
+            let category = categoriesBySource[sourceID] ?? .custom
             for event in events {
                 for day in event.coveredDays() {
                     let startOfDay = cal.startOfDay(for: day)
                     result[startOfDay, default: []].append(
-                        DayEvent(id: event.id, title: event.title, color: color)
+                        DayEvent(id: event.id, title: event.title, color: color, category: category)
                     )
                 }
             }
         }
+        for key in Array(result.keys) {
+            result[key]?.sort { categoryRank($0.category) < categoryRank($1.category) }
+        }
         return result
+    }
+
+    private func categoryRank(_ category: CalendarCategory) -> Int {
+        switch category {
+        case .chinaHoliday, .australia: return 0
+        case .schoolHoliday: return 1
+        case .custom: return 2
+        case .solarTerms: return 3
+        }
     }
 
     private func color(for category: CalendarCategory) -> Color {
@@ -396,6 +413,7 @@ struct DayEvent: Identifiable {
     let id: String
     let title: String
     let color: Color
+    let category: CalendarCategory
 }
 
 struct DayCellView: View {
@@ -419,6 +437,21 @@ struct DayCellView: View {
     private var tooltipText: String? {
         guard !dayEvents.isEmpty else { return nil }
         return dayEvents.map(\.title).joined(separator: "\n")
+    }
+
+    /// Soft background tint for days that have events (continuous holiday spans
+    /// get every day shaded, like a tinted calendar block). Uses the highest
+    /// priority event's category, so a public holiday inside the summer break
+    /// keeps its own colour instead of the school-holiday orange.
+    private var highlightColor: Color? {
+        guard let category = dayEvents.first?.category else { return nil }
+        switch category {
+        case .chinaHoliday: return Color.red.opacity(0.13)
+        case .australia: return Color.blue.opacity(0.13)
+        case .schoolHoliday: return Color.orange.opacity(0.18)
+        case .custom: return Color.purple.opacity(0.13)
+        case .solarTerms: return Color.green.opacity(0.13)
+        }
     }
 
     var body: some View {
@@ -454,10 +487,16 @@ struct DayCellView: View {
         .frame(maxWidth: .infinity)
         .frame(height: cellHeight)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(isHovered && !isToday ? GlassPalette.accent.opacity(0.10) : Color.clear)
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(highlightColor ?? Color.clear)
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 1)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isHovered && !isToday ? GlassPalette.accent.opacity(0.10) : Color.clear)
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 1)
+            }
         )
         .contentShape(Rectangle())
         .onHover { hovering in
