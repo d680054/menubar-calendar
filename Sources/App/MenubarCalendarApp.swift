@@ -424,6 +424,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                               defer: false)
         window.contentViewController = hostingController
         window.identifier = NSUserInterfaceItemIdentifier("settings")
+        // Never restore a saved frame: with isRestorable left on, macOS keeps the
+        // last closed position for this identifier and reopens the window there.
+        window.isRestorable = false
         window.title = "设置"
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
@@ -435,7 +438,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.delegate = self
         
         settingsWindow = window
-        window.center()
+        // True geometric center of the main screen; NSWindow.center() sits a bit
+        // above middle, and we want the window dead-center by default.
+        if let screenFrame = NSScreen.main?.frame {
+            let size = window.frame.size
+            window.setFrameOrigin(NSPoint(x: screenFrame.midX - size.width / 2,
+                                          y: screenFrame.midY - size.height / 2))
+        } else {
+            window.center()
+        }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }

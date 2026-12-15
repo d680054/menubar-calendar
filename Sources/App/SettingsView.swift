@@ -125,6 +125,10 @@ struct SettingsView: View {
                             ),
                             language: language
                         )
+                        // Hug the control's content so it sits at the row's trailing
+                        // edge like every other value; a stretched pop-up button made
+                        // its menu open over the middle of the form.
+                        .fixedSize()
                     }
                 }
 
