@@ -209,6 +209,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.showPanel()
             }
         }
+
+        // Debug aid: open the settings window immediately when MBCAL_OPEN_SETTINGS=1.
+        if ProcessInfo.processInfo.environment["MBCAL_OPEN_SETTINGS"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                NotificationCenter.default.post(name: .openSettingsWindow, object: nil)
+            }
+        }
     }
 
     private func updateTitle() {
@@ -442,13 +449,30 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // above middle, and we want the window dead-center by default.
         if let screenFrame = NSScreen.main?.frame {
             let size = window.frame.size
-            window.setFrameOrigin(NSPoint(x: screenFrame.midX - size.width / 2,
-                                          y: screenFrame.midY - size.height / 2))
+            let origin = NSPoint(x: screenFrame.midX - size.width / 2,
+                                 y: screenFrame.midY - size.height / 2)
+            NSLog("settings centering: screen=\(screenFrame) size=\(size) origin=\(origin)")
+            window.setFrameOrigin(origin)
         } else {
+            NSLog("settings centering: no NSScreen.main, falling back to center()")
             window.center()
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+
+        // Re-assert the centered frame on the next runloop tick: when an
+        // LSUIElement app activates from the background, the system can move a
+        // freshly ordered-front window after makeKeyAndOrderFront returns.
+        DispatchQueue.main.async { [weak self] in
+            guard let win = self?.settingsWindow, win === window else { return }
+            if let screenFrame = NSScreen.main?.frame {
+                let size = win.frame.size
+                let origin = NSPoint(x: screenFrame.midX - size.width / 2,
+                                     y: screenFrame.midY - size.height / 2)
+                NSLog("settings re-center: frame=\(win.frame) -> origin=\(origin)")
+                win.setFrameOrigin(origin)
+            }
+        }
     }
 
     @objc private func handleUpdateMenuBarTitle(_ notification: Notification) {
