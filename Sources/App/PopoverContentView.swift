@@ -439,19 +439,18 @@ struct DayCellView: View {
         return dayEvents.map(\.title).joined(separator: "\n")
     }
 
-    /// Soft background tint for days that have events (continuous holiday spans
-    /// get every day shaded, like a tinted calendar block). Uses the highest
-    /// priority event's category, so a public holiday inside the summer break
-    /// keeps its own colour instead of the school-holiday orange.
+    /// Soft background tint for days covered by the Australian school holidays
+    /// feed only (continuous spans get every day shaded). Other holidays keep
+    /// their coloured dots but no background block.
     private var highlightColor: Color? {
-        guard let category = dayEvents.first?.category else { return nil }
-        switch category {
-        case .chinaHoliday: return Color.red.opacity(0.13)
-        case .australia: return Color.blue.opacity(0.13)
-        case .schoolHoliday: return Color.orange.opacity(0.18)
-        case .custom: return Color.purple.opacity(0.13)
-        case .solarTerms: return Color.green.opacity(0.13)
-        }
+        guard dayEvents.contains(where: { $0.category == .schoolHoliday }) else { return nil }
+        return Color.orange.opacity(0.10)
+    }
+
+    /// Events shown as dots under the day number: everything except school
+    /// holidays, which are already marked by the background block.
+    private var dotEvents: [DayEvent] {
+        dayEvents.filter { $0.category != .schoolHoliday }
     }
 
     var body: some View {
@@ -476,7 +475,7 @@ struct DayCellView: View {
 
             // Event dots (max 3).
             HStack(spacing: 2) {
-                ForEach(dayEvents.prefix(3)) { event in
+                ForEach(dotEvents.prefix(3)) { event in
                     Circle()
                         .fill(event.color)
                         .frame(width: 4, height: 4)
