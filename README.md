@@ -62,7 +62,7 @@ gh release create v1.0.0 dist/MenubarCalendar.dmg dist/MenubarCalendar.dmg.sha25
 
 ### GitHub Pages 下载页
 
-页面模板在 `docs/index.html`（含两步安装图示、功能、FAQ 与截图资源 `docs/assets/`）。
+页面模板在 `docs/index.html`（中文）与 `docs/en/index.html`（English），共享 `docs/style.css` / `docs/page.js`，含两步安装图示、功能、FAQ 与截图资源 `docs/assets/`；右上角可切换中英文。
 在仓库 **Settings → Pages → Build and deployment** 选择 `Deploy from a branch` → 分支 `main`、目录 `/docs` 即可。
 页面脚本会自动从 `https://<user>.github.io/<repo>/` 推断仓库地址并生成下载链接；若使用自定义域名或根路径，请修改 `docs/index.html` 中 `<body data-repo="owner/repo">`。
 

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MenubarCalendar — Menu Bar Calendar for Chinese Holidays &amp; Australian Public / School Holidays</title>
+<meta name="description" content="A lightweight native macOS menu bar calendar: Chinese solar terms &amp; public holidays, plus Australian public holidays and school holidays for every state. Free download, works offline.">
+<link rel="icon" type="image/png" href="../assets/icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.0.0">
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="nav-brand" href="#">
+      <img src="../assets/icon.png" alt="MenubarCalendar icon">
+      MenubarCalendar
+    </a>
+    <nav class="nav-links">
+      <a href="#install">Install</a>
+      <a href="#features" class="hide-sm">Features</a>
+      <a href="#faq" class="hide-sm">FAQ</a>
+      <a id="repoLink" href="#" target="_blank" rel="noopener">GitHub</a>
+      <a class="lang" href="../" lang="zh-CN" hreflang="zh-CN">中文</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <img class="hero-icon" src="../assets/icon.png" alt="MenubarCalendar app icon">
+      <h1>Menu Bar Calendar</h1>
+      <p class="sub">A lightweight native macOS menu bar calendar: Chinese solar terms &amp; public holidays, plus Australian public holidays and school holidays for every state — always one glance away.</p>
+      <a class="btn" id="downloadBtn" href="#" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/>
+        </svg>
+        Download for macOS (.dmg)
+      </a>
+      <div class="hero-meta">Free · v<span id="versionText">1.0.0</span> · macOS 13+ · Apple Silicon (M-series) · Works offline</div>
+      <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">All releases / SHA256 checksums</a></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Two-step install</h2>
+      <p class="section-sub">The app is not notarized by Apple (no $99/year developer account), so macOS blocks it on first launch. Follow these two steps to allow it.</p>
+
+      <div class="steps">
+        <div class="card step">
+          <div class="step-head"><span class="step-num">1</span><h3>Drag into Applications</h3></div>
+          <svg class="illus" viewBox="0 0 420 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Drag MenubarCalendar into the Applications folder">
+            <rect x="16" y="14" width="388" height="142" rx="14" fill="#ffffff" stroke="#dbe4f0"/>
+            <circle cx="36" cy="32" r="4" fill="#ff5f57"/><circle cx="50" cy="32" r="4" fill="#febc2e"/><circle cx="64" cy="32" r="4" fill="#28c840"/>
+            <rect x="60" y="56" width="72" height="72" rx="16" fill="#1677f6"/>
+            <rect x="66" y="78" width="60" height="44" rx="9" fill="#fff"/>
+            <rect x="66" y="78" width="60" height="13" rx="6" fill="#f2564b"/>
+            <text x="96" y="116" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="22" font-weight="800" fill="#1b2430">15</text>
+            <text x="96" y="148" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="11" fill="#5f6b7a">MenubarCalendar</text>
+            <path d="M170 92h56m0 0-12-10m12 10-12 10" stroke="#1677f6" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="272" y="58" width="76" height="68" rx="14" fill="#eaf3ff" stroke="#b9d6fb"/>
+            <path d="M292 72h36l6 12v30a6 6 0 0 1-6 6h-42a6 6 0 0 1-6-6V78a6 6 0 0 1 6-6Z" fill="#1677f6"/>
+            <text x="310" y="104" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="15" font-weight="700" fill="#fff">A</text>
+            <text x="310" y="148" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="11" fill="#5f6b7a">Applications</text>
+          </svg>
+          <p>Double-click the downloaded <code>MenubarCalendar.dmg</code>, drag the <strong>MenubarCalendar</strong> icon into the <strong>Applications</strong> folder next to it, then eject the disk image.</p>
+        </div>
+
+        <div class="card step">
+          <div class="step-head"><span class="step-num">2</span><h3>Allow it on first launch</h3></div>
+          <svg class="illus" viewBox="0 0 420 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Click Open Anyway in System Settings Privacy and Security">
+            <rect x="16" y="14" width="388" height="142" rx="14" fill="#ffffff" stroke="#dbe4f0"/>
+            <rect x="34" y="34" width="120" height="102" rx="10" fill="#f2f6fc" stroke="#dbe4f0"/>
+            <circle cx="52" cy="54" r="7" fill="#1677f6"/><rect x="66" y="50" width="64" height="8" rx="4" fill="#c9d6e8"/>
+            <circle cx="52" cy="78" r="7" fill="#b9c6d8"/><rect x="66" y="74" width="52" height="8" rx="4" fill="#dde6f2"/>
+            <circle cx="52" cy="102" r="7" fill="#b9c6d8"/><rect x="66" y="98" width="58" height="8" rx="4" fill="#dde6f2"/>
+            <rect x="176" y="34" width="210" height="102" rx="10" fill="#fff" stroke="#dbe4f0"/>
+            <rect x="190" y="48" width="120" height="10" rx="5" fill="#e7edf5"/>
+            <text x="190" y="86" font-family="-apple-system,Helvetica,Arial" font-size="13" font-weight="700" fill="#1b2430">Open Anyway</text>
+            <rect x="292" y="72" width="84" height="24" rx="12" fill="#1677f6"/>
+            <text x="334" y="88" text-anchor="middle" font-family="-apple-system,Helvetica,Arial" font-size="11" font-weight="700" fill="#fff">Open Anyway</text>
+            <text x="190" y="116" font-family="-apple-system,Helvetica,Arial" font-size="10" fill="#5f6b7a">System Settings › Privacy &amp; Security</text>
+            <path d="M334 60v-12m0 0-5 5m5-5 5 5" stroke="#ff9500" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <p>The first double-click shows a warning that Apple cannot verify the developer. Click <strong>Done</strong>, then open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong> at the bottom, entering your password when asked.<br>Right-clicking the app and choosing <strong>Open</strong> works too.</p>
+        </div>
+      </div>
+
+      <div class="tip">
+        <strong>If macOS says the app “is damaged and can’t be opened” or “cannot be verified”:</strong> remove the quarantine flag in Terminal, then open the app again.
+        <pre>xattr -dr com.apple.quarantine /Applications/MenubarCalendar.app</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="showcase">
+    <div class="wrap showcase">
+      <img class="shot shot-cal" src="../assets/screenshot-calendar.png" alt="Month view screenshot: December school holidays shown as soft orange rounded blocks">
+      <div>
+        <h2>Today and holidays at a glance</h2>
+        <p class="section-sub" style="margin-bottom:14px">Always in your menu bar — click to open the month view with lunar dates. Continuous school holiday days get a soft rounded block per source; public holidays show as small coloured dots:</p>
+        <p style="font-size:14.5px;color:var(--muted);margin:0">
+          <span class="dot dot-orange"></span>Australian school holidays (soft rounded blocks)<br>
+          <span class="dot dot-blue"></span>Australian public holidays<br>
+          <span class="dot dot-red"></span>Chinese public holidays (incl. adjusted working days) · solar terms &amp; lunar calendar
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Features</h2>
+      <p class="section-sub">Lightweight by design: no account, no ads, no cloud dependency.</p>
+      <div class="features">
+        <div class="card feature">
+          <div class="ico">📅</div>
+          <h3>Menu bar &amp; month view</h3>
+          <p>Several menu bar styles: calendar-page icon, day number, day + month, weekday + day + month. Click to open the month view with month navigation, jump-to-today and ISO week numbers.</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">🇦🇺</div>
+          <h3>Australian public + school holidays</h3>
+          <p>All 8 states and territories, switched with one picker in Settings. School holidays 2026–2028 ship as offline ICS files, covering Autumn / Winter / Spring / Summer breaks.</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">🇨🇳</div>
+          <h3>Chinese holidays &amp; lunar calendar</h3>
+          <p>Chinese statutory public holidays (including adjusted working days), the 24 solar terms and lunar dates, with Chinese/English UI.</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">🎨</div>
+          <h3>Per-source toggles &amp; colours</h3>
+          <p>Toggle each source on or off in Settings; dots and soft backgrounds are coloured by source category so overlapping holidays stay distinguishable.</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">📡</div>
+          <h3>Offline cache / custom ICS</h3>
+          <p>Data is cached locally so it works offline, and you can add any HTTPS ICS subscription URL. Background refresh can run hourly, daily or weekly.</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">⚙️</div>
+          <h3>Launch at login · native</h3>
+          <p>Built with Swift + SwiftUI: small footprint and low memory use. Launches at login by default and lives quietly in the menu bar without a Dock icon.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>FAQ</h2>
+      <p class="section-sub">About installation, compatibility and data sources.</p>
+
+      <details class="faq">
+        <summary>Why does macOS say the developer cannot be verified on first launch?</summary>
+        <p>The app is not signed or notarized with a paid Apple Developer account ($99/year), so you need to allow it once in System Settings — see “Two-step install” above. After that it opens normally.</p>
+      </details>
+      <details class="faq">
+        <summary>Does it support Intel Macs?</summary>
+        <p>The current build is Apple Silicon (arm64) only, for M1/M2/M3/M4 Macs running macOS 13 or later. Intel users need to build from source.</p>
+      </details>
+      <details class="faq">
+        <summary>Where are the settings, and how do I quit?</summary>
+        <p>Click the date icon in the menu bar and choose “⋯” → “Settings…” or “Quit” at the top right of the calendar popover; right-clicking the menu bar icon also works.</p>
+      </details>
+      <details class="faq">
+        <summary>Where does the data come from? Is it accurate?</summary>
+        <p>Australian public holidays and school holidays come from <a href="https://www.simplecalendar.com.au/school-term-dates/" target="_blank" rel="noopener">simplecalendar.com.au</a>, which compiles state education department publications. They are reused with attribution under that site’s terms (personal and commercial reuse allowed) and are not an official government publication. School holiday ranges run from the day after a term ends to the day before the next term starts, including weekends and pupil-free days. Chinese holidays and solar terms come from public ICS feeds.</p>
+      </details>
+      <details class="faq">
+        <summary>Will there be automatic updates?</summary>
+        <p>For now, download the new DMG and replace the app; Sparkle in-app updates can be added later without an Apple Developer account.</p>
+      </details>
+      <details class="faq">
+        <summary>How do I uninstall it?</summary>
+        <p>Quit the app and drag <code>/Applications/MenubarCalendar.app</code> to the Trash. To remove settings, delete <code>~/Library/Application Support/MenubarCalendar</code> and <code>~/Library/Preferences/com.example.menubar-calendar.plist</code>.</p>
+      </details>
+      <details class="faq">
+        <summary>How do I build from source?</summary>
+        <p>You need macOS 13+ and Xcode Command Line Tools. Clone the repo and run <code>./scripts/package-release.sh 1.0.0</code>; the DMG is written to <code>dist/MenubarCalendar.dmg</code>.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong>MenubarCalendar</strong> · Free, local-only menu bar calendar · MIT License · <a href="../" lang="zh-CN" hreflang="zh-CN">中文</a></p>
+    <p>Data sources: simplecalendar.com.au (Australian public &amp; school holidays, reused with attribution under their terms; not an official government publication); Chinese holidays and solar terms from public ICS feeds.</p>
+    <p><a id="repoLink2" href="#" target="_blank" rel="noopener">GitHub source &amp; releases</a> · Download page hosted on GitHub Pages</p>
+  </div>
+</footer>
+
+<script src="../page.js"></script>
+</body>
+</html>

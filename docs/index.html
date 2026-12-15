@@ -6,166 +6,7 @@
 <title>MenubarCalendar 菜单栏日历 — 中国节气/节假日 · 澳洲公共假期与学校假期</title>
 <meta name="description" content="轻量原生 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期。免费下载，离线可用。">
 <link rel="icon" type="image/png" href="assets/icon.png">
-<style>
-  :root {
-    --blue: #1677f6;
-    --blue-dark: #0b57cf;
-    --ink: #1b2430;
-    --muted: #5f6b7a;
-    --line: #e5eaf1;
-    --bg: #f6f8fc;
-    --card: #ffffff;
-    --orange: #ff9500;
-    --red: #f2564b;
-    --radius: 18px;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-                 "Helvetica Neue", "Microsoft YaHei", sans-serif;
-    color: var(--ink);
-    background: var(--bg);
-    line-height: 1.65;
-    -webkit-font-smoothing: antialiased;
-  }
-  a { color: var(--blue); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.9em;
-    background: #eef2f8;
-    padding: 0.15em 0.45em;
-    border-radius: 6px;
-  }
-  .wrap { width: min(1040px, calc(100% - 40px)); margin: 0 auto; }
-
-  /* Nav */
-  header.nav {
-    position: sticky; top: 0; z-index: 10;
-    background: rgba(246, 248, 252, 0.82);
-    backdrop-filter: saturate(160%) blur(14px);
-    -webkit-backdrop-filter: saturate(160%) blur(14px);
-    border-bottom: 1px solid var(--line);
-  }
-  .nav-inner { display: flex; align-items: center; gap: 14px; height: 60px; }
-  .nav-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); }
-  .nav-brand img { width: 28px; height: 28px; border-radius: 7px; }
-  .nav-links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
-  .nav-links a { color: var(--muted); }
-  .nav-links a:hover { color: var(--ink); text-decoration: none; }
-
-  /* Hero */
-  .hero { padding: 72px 0 48px; text-align: center; }
-  .hero-icon {
-    width: 116px; height: 116px; border-radius: 26px;
-    box-shadow: 0 18px 40px rgba(11, 87, 207, 0.28);
-    margin-bottom: 22px;
-  }
-  .hero h1 { font-size: clamp(32px, 5vw, 46px); letter-spacing: -0.02em; margin: 0 0 10px; }
-  .hero .sub {
-    font-size: clamp(16px, 2.2vw, 19px); color: var(--muted);
-    max-width: 640px; margin: 0 auto 30px;
-  }
-  .btn {
-    display: inline-flex; align-items: center; gap: 10px;
-    background: linear-gradient(180deg, #2b8ef9, var(--blue-dark));
-    color: #fff; font-weight: 650; font-size: 17px;
-    padding: 14px 28px; border-radius: 14px;
-    box-shadow: 0 12px 26px rgba(22, 119, 246, 0.32);
-    transition: transform .15s ease, box-shadow .15s ease;
-  }
-  .btn:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 16px 30px rgba(22, 119, 246, 0.38); }
-  .btn svg { width: 20px; height: 20px; }
-  .hero-meta { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
-  .hero-links { margin-top: 8px; font-size: 13.5px; }
-
-  /* Sections */
-  section { padding: 44px 0; }
-  section h2 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 6px; }
-  .section-sub { color: var(--muted); margin: 0 0 24px; }
-  .card {
-    background: var(--card); border: 1px solid var(--line);
-    border-radius: var(--radius); box-shadow: 0 6px 24px rgba(27, 36, 48, 0.05);
-  }
-
-  /* Install steps */
-  .steps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
-  .step { padding: 22px 22px 24px; }
-  .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-  .step-num {
-    width: 26px; height: 26px; border-radius: 50%;
-    background: var(--blue); color: #fff; font-weight: 700; font-size: 14px;
-    display: grid; place-items: center; flex: none;
-  }
-  .step h3 { margin: 0; font-size: 17px; }
-  .step p { margin: 8px 0 0; color: var(--muted); font-size: 14.5px; }
-  .illus {
-    width: 100%; height: auto; display: block; margin: 4px 0 14px;
-    background: #f2f6fc; border: 1px solid var(--line); border-radius: 14px;
-  }
-  .tip {
-    margin-top: 18px; padding: 16px 18px;
-    border-left: 4px solid var(--orange);
-    background: #fff8ec; border-radius: 12px;
-    font-size: 14px; color: #6b4a12;
-  }
-  .tip strong { color: #4a3208; }
-  .tip pre {
-    margin: 8px 0 0; padding: 10px 12px; overflow-x: auto;
-    background: #2b3442; color: #e8eef7; border-radius: 10px;
-    font-size: 13px;
-  }
-
-  /* Showcase */
-  .showcase { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 24px; align-items: center; }
-  .shot {
-    border-radius: 18px; border: 1px solid var(--line);
-    background: #fff; box-shadow: 0 16px 40px rgba(27, 36, 48, 0.12);
-    width: 100%; height: auto; display: block;
-  }
-  .shot-cal { max-width: 330px; justify-self: center; }
-
-  /* Features */
-  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .feature { padding: 20px; }
-  .feature .ico {
-    width: 34px; height: 34px; border-radius: 10px;
-    display: grid; place-items: center; font-size: 18px; margin-bottom: 12px;
-    background: #eaf3ff;
-  }
-  .feature h3 { margin: 0 0 6px; font-size: 16px; }
-  .feature p { margin: 0; font-size: 14px; color: var(--muted); }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
-  .dot-red { background: var(--red); }
-  .dot-blue { background: var(--blue); }
-  .dot-orange { background: var(--orange); }
-
-  /* FAQ */
-  details.faq {
-    background: var(--card); border: 1px solid var(--line);
-    border-radius: 14px; padding: 16px 20px; margin-bottom: 10px;
-  }
-  details.faq summary { cursor: pointer; font-weight: 600; list-style: none; }
-  details.faq summary::-webkit-details-marker { display: none; }
-  details.faq summary::after { content: "+"; float: right; color: var(--muted); font-weight: 400; }
-  details.faq[open] summary::after { content: "–"; }
-  details.faq p { margin: 10px 0 0; color: var(--muted); font-size: 14.5px; }
-
-  footer {
-    border-top: 1px solid var(--line); margin-top: 30px;
-    padding: 28px 0 44px; font-size: 13px; color: var(--muted);
-  }
-  footer p { margin: 6px 0; }
-
-  @media (max-width: 820px) {
-    .steps, .showcase, .features { grid-template-columns: 1fr; }
-    .shot-cal { max-width: 280px; }
-    .nav-links { gap: 14px; }
-    .nav-links a.hide-sm { display: none; }
-  }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.0.0">
 
@@ -180,6 +21,7 @@
       <a href="#features" class="hide-sm">功能</a>
       <a href="#faq" class="hide-sm">常见问题</a>
       <a id="repoLink" href="#" target="_blank" rel="noopener">GitHub</a>
+      <a class="lang" href="en/" lang="en" hreflang="en">EN</a>
     </nav>
   </div>
 </header>
@@ -346,42 +188,12 @@
 
 <footer>
   <div class="wrap">
-    <p><strong>MenubarCalendar</strong> · 免费本地运行的菜单栏日历 · MIT License</p>
+    <p><strong>MenubarCalendar</strong> · 免费本地运行的菜单栏日历 · MIT License · <a href="en/" lang="en" hreflang="en">English</a></p>
     <p>数据来源：simplecalendar.com.au（澳大利亚公共/学校假期，按其条款署名使用，非官方出版物）；中国节假日与节气来自公开 ICS 源。</p>
     <p><a id="repoLink2" href="#" target="_blank" rel="noopener">GitHub 源码与 Releases</a> · 下载页由 GitHub Pages 托管</p>
   </div>
 </footer>
 
-<script>
-(function () {
-  // ---- Config ----------------------------------------------------------
-  // If hosted on GitHub Pages (https://<user>.github.io/<repo>/), the repo
-  // and release URLs are detected automatically. Otherwise set data-repo on
-  // <body> above to "owner/repo".
-  const body = document.body;
-  const version = body.dataset.version || "1.0.0";
-  let repo = (body.dataset.repo || "").trim();
-
-  const host = location.hostname;
-  if (host.endsWith(".github.io")) {
-    const user = host.split(".")[0];
-    const seg = location.pathname.split("/").filter(Boolean)[0];
-    repo = seg ? `${user}/${seg}` : `${user}/${user}.github.io`;
-  }
-  if (!repo || repo.startsWith("YOUR_GITHUB/")) {
-    repo = repo || "YOUR_GITHUB/menubar-calendar";
-  }
-
-  const base = `https://github.com/${repo}`;
-  const downloadUrl = `${base}/releases/latest/download/MenubarCalendar.dmg`;
-  const releasesUrl = `${base}/releases/latest`;
-
-  document.getElementById("downloadBtn").href = downloadUrl;
-  document.getElementById("releaseLink").href = releasesUrl;
-  document.getElementById("repoLink").href = base;
-  document.getElementById("repoLink2").href = base;
-  document.getElementById("versionText").textContent = version;
-})();
-</script>
+<script src="page.js"></script>
 </body>
 </html>
