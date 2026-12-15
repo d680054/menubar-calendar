@@ -410,11 +410,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Create new settings window with SwiftUI content.
         let hostingController = NSHostingController(rootView: SettingsView().environmentObject(manager))
+        // Pin the hosting view to the window's content area instead of letting it
+        // resize the window to a collapsed fitting size (the grouped Form's scroll
+        // view reports almost no intrinsic height).
+        hostingController.sizingOptions = []
 
         // Standard titled window (no fullSizeContentView): the system titlebar owns
         // its own area, so the traffic-light buttons always receive clicks and the
         // SwiftUI content can never intercept them.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 520),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 560),
                               styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)
@@ -423,8 +427,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = "设置"
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
-        window.isOpaque = false
-        window.backgroundColor = .clear
+        window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         

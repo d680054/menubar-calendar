@@ -173,7 +173,10 @@ struct SettingsView: View {
                 .padding(.top, 14)
             }
         }
-        // No fixed frame: the window sizes itself to fit this content.
+        // Fixed size so the hosting controller always reports a concrete fitting
+        // size; without it the grouped Form's scroll view collapses and the
+        // window opens as a tiny sliver.
+        .frame(width: 480, height: 560)
         .alert(language == "en" ? "Pro Features" : "专业版功能", isPresented: $showProAlert) {
             Button(language == "en" ? "OK" : "知道了", role: .cancel) {}
         } message: {
