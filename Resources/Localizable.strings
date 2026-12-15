@@ -4,6 +4,7 @@
 "category.solar_terms" = "中国节气";
 "category.china_holiday" = "中国法定节假日";
 "category.australia" = "澳大利亚公共假期";
+"category.school_holiday" = "学校假期";
 "category.custom" = "自定义日历";
 
 /* Australian regions */

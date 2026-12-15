@@ -11,6 +11,7 @@ public enum CalendarCategory: String, Codable, CaseIterable, Sendable {
     case solarTerms   // 中国节气
     case chinaHoliday // 中国法定节假日（含调休）
     case australia     // 澳大利亚公共假期
+    case schoolHoliday // 澳大利亚学校假期
     case custom        // 用户自定义 ICS
 
     /// Stable accent colour per category (used for month-view dots).
@@ -19,6 +20,7 @@ public enum CalendarCategory: String, Codable, CaseIterable, Sendable {
         case .solarTerms: return "green"
         case .chinaHoliday: return "red"
         case .australia: return "blue"
+        case .schoolHoliday: return "orange"
         case .custom: return "purple"
         }
     }
@@ -29,6 +31,7 @@ public enum CalendarCategory: String, Codable, CaseIterable, Sendable {
         case .solarTerms: return "category.solar_terms"
         case .chinaHoliday: return "category.china_holiday"
         case .australia: return "category.australia"
+        case .schoolHoliday: return "category.school_holiday"
         case .custom: return "category.custom"
         }
     }
@@ -74,6 +77,10 @@ public struct CalendarSource: Codable, Equatable, Identifiable, Sendable {
     /// Reserved for future paid features — a pro source stays hidden unless the
     /// user has an active entitlement. MVP never sets this true.
     public var requiresPro: Bool
+    /// Path under the app bundle's Resources for offline, bundled feeds (e.g.
+    /// "SchoolHolidays/nsw.ics"). When set, the feed is read from the app
+    /// bundle instead of fetching `url` over the network. nil for remote feeds.
+    public var bundledResource: String?
 
     public init(
         id: UUID = UUID(),
@@ -84,7 +91,8 @@ public struct CalendarSource: Codable, Equatable, Identifiable, Sendable {
         isBuiltIn: Bool = false,
         countryID: String? = nil,
         regionID: String? = nil,
-        requiresPro: Bool = false
+        requiresPro: Bool = false,
+        bundledResource: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -95,6 +103,7 @@ public struct CalendarSource: Codable, Equatable, Identifiable, Sendable {
         self.countryID = countryID
         self.regionID = regionID
         self.requiresPro = requiresPro
+        self.bundledResource = bundledResource
     }
 
     /// Whether this source should be fetched and displayed right now.
@@ -112,6 +121,30 @@ public enum PresetSources {
     /// Default Australian region is NSW; the user can switch in Settings.
     public static func australiaURL(region: AustraliaRegion) -> URL {
         region.feedURL ?? AustraliaRegion.nsw.feedURL!
+    }
+
+    /// Bundled school-holiday feed resource path inside the app bundle.
+    public static func schoolHolidaysResource(region: AustraliaRegion) -> String {
+        "SchoolHolidays/\(region.rawValue).ics"
+    }
+
+    /// Placeholder URL for the bundled school-holiday feed. The feed is read
+    /// from `bundledResource`, not fetched; the scheme simply marks it local.
+    public static func schoolHolidaysURL(region: AustraliaRegion) -> URL {
+        URL(string: "bundled://school-holidays/\(region.rawValue).ics")!
+    }
+
+    /// Built-in school-holiday source for a region.
+    public static func schoolHolidaySource(region: AustraliaRegion) -> CalendarSource {
+        CalendarSource(
+            name: "学校假期（\(region.rawValue.uppercased())）",
+            url: schoolHolidaysURL(region: region),
+            category: .schoolHoliday,
+            isEnabled: true,
+            isBuiltIn: true,
+            regionID: region.rawValue,
+            bundledResource: schoolHolidaysResource(region: region)
+        )
     }
 
     /// Build the default source list for a fresh install.
@@ -133,7 +166,8 @@ public enum PresetSources {
                 isBuiltIn: true,
                 countryID: "au",
                 regionID: australiaRegion.rawValue
-            )
+            ),
+            schoolHolidaySource(region: australiaRegion)
         ]
     }
 }

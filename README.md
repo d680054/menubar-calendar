@@ -7,6 +7,7 @@
 - **菜单栏图标**：显示当前日期或今日节气/假期名称
 - **月视图日历**：带导航按钮（上月/下月/回到今天），节假日和节气用彩色圆点标记
 - **三个预设日历源**：中国节气、中国法定节假日、澳大利亚公共假期（默认 NSW，可切换州）
+- **澳大利亚学校假期**：内置 8 个州/领地 2026–2028 年学校假期（离线 ICS，橙色圆点），随公共假期一起切换州/领地
 - **自定义 ICS 订阅**：添加任意 HTTPS ICS URL
 - **侧边栏开关**：快速切换各源的显示/隐藏
 - **自动刷新**：后台定时下载 ICS（每小时/每天/每周可选）
@@ -87,11 +88,53 @@ menubar-calendar/
 │       ├── SettingsView.swift       # 设置窗口
 │       └── LocalizationHelper.swift # 本地化辅助函数
 ├── Resources/
-│   └── Localizable.strings    # 中文字符串（可扩展为多语言）
+│   ├── Localizable.strings    # 中文字符串（可扩展为多语言）
+│   └── SchoolHolidays/        # 内置的各州学校假期 ICS（由脚本生成）
 ├── scripts/
-│   └── build-app.sh           # 无 Xcode 构建脚本
+│   ├── build-app.sh           # 无 Xcode 构建脚本
+│   └── school_holidays/       # 抓取、生成、验证学校假期数据（Python 3）
 └── README.md
 ```
+
+## 学校假期数据（simplecalendar.com.au）
+
+设置 →「公共假期与学校假期」里新增「澳大利亚学校假期」开关，州/领地与公共假期共用同一个
+选择器（默认跟随设置里选中的州）。数据是随 app 打包的离线 ICS（`Resources/SchoolHolidays/
+<state>.ics`），不依赖网络；打开开关或启动 app 时直接从 bundle 读取。
+
+- **假期定义**：每个假期从学期结束的次日开始，到下一学期开学前一天结束（包含周末与
+  pupil-free / staff development days），与 simplecalendar.com.au 展示的一致。NSW 使用
+  Eastern Division 日期（Western Division 第一学期晚一周开学）。官方「School holidays」
+  表格通常只列纯假期日，不含 dev days，所以本数据的天数会比官方表略长，但能完整标出学生
+  不上学的日期。
+- **覆盖范围**：8 个州/领地，2025 年 12 月 – 2028 年 12 月（含两端暑假），每州 13 个假期。
+  例外：塔州（TAS）官方尚未公布 2028 年学期日期，且 2027 年底暑假结束日仍为 TBC，
+  因此 TAS 目前只有 8 个假期（到 2027 年 10 月 Spring）。
+- **署名与许可**：数据来自 [simplecalendar.com.au](https://www.simplecalendar.com.au/school-term-dates/)，
+  依据各州教育部公布信息整理；按其条款（允许个人与商业再利用）使用，需署名且不得暗示
+  官方背书。生成 ICS 的 `X-WR-CALDESC` / `DESCRIPTION` 与设置页均已包含来源说明；
+  上架 App Store 时必须保留。
+
+### 每年更新数据
+
+新学年日期公布后（通常在上一学年期间）在仓库根目录执行：
+
+```bash
+cd scripts/school_holidays
+# 1. 抓取 8 州 2026–2028 页面（串行、请求间隔 ≥1 秒；默认年份可在脚本里调整）
+python3 scrape.py
+# 2. 由 data.json 重新生成 Resources/SchoolHolidays/*.ics（确定性输出，UID 稳定）
+python3 generate_ics.py
+# 3. 校验数据与 ICS（锚点、无重叠、DTEND 排他语义）
+python3 verify.py
+# 4. 重新打包 app（会把 ICS 复制进 Contents/Resources/SchoolHolidays/）
+../../scripts/build-app.sh
+```
+
+脚本缺失/待定数据会明确报在 `data.json` 的 `gaps` / `pending` 字段与终端输出里，不会静默跳过。
+如网站改版，`scrape.py` 的 `parse_timeline` 需要同步调整（它解析页面里服务器渲染的
+「Terms and holidays」时间线；注意内嵌的 flight payload 里 `schoolBreaks` 缺 Spring 假期，
+不能只用它）。
 
 ## App Store 发布前检查清单
 
@@ -101,6 +144,7 @@ menubar-calendar/
 - [ ] **开发者签名**：使用 Apple Developer 证书签名（非 ad-hoc）
 - [ ] **App Sandbox 启用**：在 Xcode Target Settings → App Sandbox 勾选（网络客户端权限已需要）
 - [ ] **隐私政策 URL**：提供隐私政策页面链接
+- [ ] **保留学校假期数据署名**：设置页与 ICS 中 simplecalendar.com.au 的来源说明（商业再利用条款要求）
 - [ ] **应用图标**：设计 1024x1024 App Icon（当前使用 emoji 📅 作为菜单栏图标）
 - [ ] **截图**：准备 macOS App Store 所需截图（至少 1 张，建议 3-5 张）
 - [ ] **应用描述**：撰写中英文应用描述、关键词、分类

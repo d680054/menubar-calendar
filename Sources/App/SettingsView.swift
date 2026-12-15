@@ -59,8 +59,8 @@ struct SettingsView: View {
                     }
                 }
 
-                // MARK: - Public holidays (country → region)
-                Section(header: Text(language == "en" ? "Public Holidays" : "公共假期")) {
+                // MARK: - Public holidays + school holidays (country → region)
+                Section(header: Text(language == "en" ? "Public & School Holidays" : "公共假期与学校假期")) {
                     ForEach(holidayCountries, id: \.id) { country in
                         Toggle(isOn: countryBinding(country.id)) {
                             HStack(spacing: 8) {
@@ -84,11 +84,31 @@ struct SettingsView: View {
                                     }
                                 }
                                 .labelsHidden()
-                                .disabled(!countryBinding(country.id).wrappedValue)
+                                .disabled(!countryBinding(country.id).wrappedValue && !schoolHolidayEnabled)
                             }
                             .padding(.leading, 16)
                             .opacity(countryBinding(country.id).wrappedValue ? 1 : 0.45)
                         }
+                    }
+
+                    if let schoolSource = manager.snapshot.sources.first(where: { $0.category == .schoolHoliday }) {
+                        Toggle(isOn: schoolHolidayBinding(schoolSource)) {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(color(for: .schoolHoliday))
+                                    .frame(width: 8, height: 8)
+                                Text(language == "en" ? "Australian School Holidays" : "澳大利亚学校假期")
+                            }
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                        Text(language == "en"
+                             ? "Term dates from simplecalendar.com.au, based on state education department publications. Not an official government publication."
+                             : "数据来源：simplecalendar.com.au（基于各州教育部公布，非官方出版物）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .padding(.leading, 16)
                     }
                 }
 
@@ -241,6 +261,17 @@ struct SettingsView: View {
         )
     }
 
+    private var schoolHolidayEnabled: Bool {
+        manager.snapshot.sources.first(where: { $0.category == .schoolHoliday })?.isEnabled ?? false
+    }
+
+    private func schoolHolidayBinding(_ source: CalendarSource) -> Binding<Bool> {
+        Binding(
+            get: { manager.snapshot.sources.first(where: { $0.id == source.id })?.isEnabled ?? false },
+            set: { manager.setEnabled($0, for: source.id) }
+        )
+    }
+
     /// Source name in the current language (custom feeds keep their own name).
     private func sourceLabel(for source: CalendarSource) -> String {
         guard language == "en", source.category != .custom else { return source.name }
@@ -263,6 +294,7 @@ struct SettingsView: View {
         case "green": return .green
         case "red": return .red
         case "blue": return .blue
+        case "orange": return .orange
         case "purple": return .purple
         default: return .gray
         }

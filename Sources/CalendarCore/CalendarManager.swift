@@ -99,6 +99,26 @@ public final class CalendarManager: ObservableObject {
                 needsSave = true
             }
         }
+        // Migration: add the built-in school-holiday source for existing users.
+        if !sources.contains(where: { $0.category == .schoolHoliday }) {
+            sources.append(PresetSources.schoolHolidaySource(region: AppSettings.shared.australiaRegion))
+            needsSave = true
+        }
+        // Keep the school-holiday feed in sync with the region choice too.
+        if let index = sources.firstIndex(where: { $0.category == .schoolHoliday }) {
+            let region = AppSettings.shared.australiaRegion
+            let expectedURL = PresetSources.schoolHolidaysURL(region: region)
+            let expectedResource = PresetSources.schoolHolidaysResource(region: region)
+            if sources[index].regionID != region.rawValue
+                || sources[index].url != expectedURL
+                || sources[index].bundledResource != expectedResource {
+                sources[index].regionID = region.rawValue
+                sources[index].url = expectedURL
+                sources[index].bundledResource = expectedResource
+                sources[index].name = "学校假期（\(region.rawValue.uppercased())）"
+                needsSave = true
+            }
+        }
         if needsSave {
             AppSettings.shared.sources = sources
         }
@@ -192,11 +212,20 @@ public final class CalendarManager: ObservableObject {
             updated[index].regionID = region.rawValue
             updated[index].name = "澳大利亚公共假期（\(region.rawValue.uppercased())）"
         }
+        if let index = updated.firstIndex(where: { $0.category == .schoolHoliday }) {
+            updated[index].url = PresetSources.schoolHolidaysURL(region: region)
+            updated[index].bundledResource = PresetSources.schoolHolidaysResource(region: region)
+            updated[index].regionID = region.rawValue
+            updated[index].name = "学校假期（\(region.rawValue.uppercased())）"
+        }
         queue.sync { snapshot.sources = updated }
         AppSettings.shared.sources = snapshot.sources
         AppSettings.shared.australiaRegion = region
         publish()
         if let id = snapshot.sources.first(where: { $0.category == .australia })?.id {
+            refreshSource(id: id)
+        }
+        if let id = snapshot.sources.first(where: { $0.category == .schoolHoliday })?.id {
             refreshSource(id: id)
         }
     }
@@ -213,6 +242,28 @@ public final class CalendarManager: ObservableObject {
         }
 
         queue.async {
+            // Bundled feeds (school holidays) are read from the app bundle; no network.
+            if let resource = source.bundledResource {
+                let text = Self.loadBundledText(resource: resource)
+                DispatchQueue.main.async {
+                    if let text {
+                        let events = self.parser.parse(text: text)
+                        do {
+                            try self.store.updateFeed(sourceID: id, events: events)
+                        } catch {
+                            self.store.recordError(sourceID: id, message: error.localizedDescription)
+                        }
+                        self.snapshot.eventsBySource[id] = events
+                    } else {
+                        self.store.recordError(sourceID: id, message: "找不到内置资源：\(resource)")
+                    }
+                    self.snapshot.lastRefreshDate = Date()
+                    self.snapshot.isRefreshing = false
+                    self.publish()
+                }
+                return
+            }
+
             // Use the completion-handler API so this stays synchronous inside our
             // own dispatch queue (no async/await bridging needed on macOS 13).
             var request = URLRequest(url: source.url)
@@ -300,12 +351,35 @@ public final class CalendarManager: ObservableObject {
     public func refreshIfStale(maxAge: TimeInterval = 7 * 24 * 60 * 60) {
         let now = Date()
         for source in snapshot.sources where source.isActive {
+            // Bundled feeds are local and cheap: always re-read so app updates
+            // that ship newer ICS files take effect immediately.
+            if source.bundledResource != nil {
+                refreshSource(id: source.id)
+                continue
+            }
             if let last = store.lastRefreshed(sourceID: source.id),
                now.timeIntervalSince(last) < maxAge {
                 continue
             }
             refreshSource(id: source.id)
         }
+    }
+
+    /// Reads a bundled .ics text resource from the app's Resources folder.
+    private static func loadBundledText(resource: String) -> String? {
+        let ns = resource as NSString
+        let directory = ns.deletingLastPathComponent
+        let filename = ns.lastPathComponent as NSString
+        let base = filename.deletingPathExtension
+        let ext = filename.pathExtension
+        guard let url = Bundle.main.url(
+            forResource: base,
+            withExtension: ext,
+            subdirectory: directory.isEmpty ? nil : directory
+        ) else {
+            return nil
+        }
+        return try? String(contentsOf: url, encoding: .utf8)
     }
 
     public func refreshAll() {

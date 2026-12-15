@@ -289,6 +289,7 @@ struct MonthGridView: View {
         case "green": return .green
         case "red": return .red
         case "blue": return .blue
+        case "orange": return .orange
         case "purple": return .purple
         default: return .gray
         }
@@ -478,7 +479,8 @@ struct DayCellView: View {
         switch category.colorName {
         case "green": return .green
         case "red": return .red
- case "blue": return .blue
+        case "blue": return .blue
+        case "orange": return .orange
         case "purple": return .purple
         default: return .gray
         }

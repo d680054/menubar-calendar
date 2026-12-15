@@ -93,6 +93,12 @@ if [[ -f "$PROJECT_DIR/Resources/Localizable.strings" ]]; then
     cp "$PROJECT_DIR/Resources/Localizable.strings" "$APP_BUNDLE/Contents/Resources/"
 fi
 
+# Bundled school-holiday ICS feeds (offline, no network needed).
+if [[ -d "$PROJECT_DIR/Resources/SchoolHolidays" ]]; then
+    mkdir -p "$APP_BUNDLE/Contents/Resources/SchoolHolidays"
+    cp "$PROJECT_DIR"/Resources/SchoolHolidays/*.ics "$APP_BUNDLE/Contents/Resources/SchoolHolidays/"
+fi
+
 # Ad-hoc codesign (no distribution signing needed for Debug build).
 echo "Codesigning (ad-hoc)..."
 codesign --force --deep --sign - "$APP_BUNDLE"
