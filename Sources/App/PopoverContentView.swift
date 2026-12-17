@@ -84,6 +84,7 @@ enum GlassPalette {
 struct PopoverContentView: View {
     @EnvironmentObject var manager: CalendarManager
     @State private var selectedMonth = Date()
+    @State private var today = Date()
     @AppStorage("calendar.language") private var language = "zh"
     @AppStorage("calendar.showLunar") private var showLunar = true
 
@@ -106,12 +107,27 @@ struct PopoverContentView: View {
                 selectedMonth: selectedMonth,
                 manager: manager,
                 language: language,
-                showLunar: showLunar
+                showLunar: showLunar,
+                today: today
             )
         }
         .frame(width: 300)
         .onDisappear {
             TooltipController.shared.hide()
+        }
+        // The popover view is built once at launch and kept alive, so "today"
+        // would otherwise stay frozen on the launch date. Refresh whenever the
+        // panel is shown, at calendar midnight, and via a light minute check.
+        .onReceive(NotificationCenter.default.publisher(for: .calendarPanelWillShow)) { _ in
+            let now = Date()
+            today = now
+            selectedMonth = now
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            refreshTodayIfNeeded()
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
+            refreshTodayIfNeeded()
         }
     }
 
@@ -120,10 +136,25 @@ struct PopoverContentView: View {
         // then creates or re-shows the settings window.
         NotificationCenter.default.post(name: .openSettingsWindow, object: nil)
     }
+
+    /// Moves the "today" marker when the date rolls over. If the user was
+    /// looking at the month that contained the previous today, follow the new
+    /// day (including across a month/year boundary).
+    private func refreshTodayIfNeeded() {
+        let now = Date()
+        let cal = Calendar.current
+        guard !cal.isDate(now, inSameDayAs: today) else { return }
+        let previousToday = today
+        today = now
+        if cal.isDate(selectedMonth, equalTo: previousToday, toGranularity: .month) {
+            selectedMonth = now
+        }
+    }
 }
 
 extension Notification.Name {
     static let openSettingsWindow = Notification.Name("openSettingsWindow")
+    static let calendarPanelWillShow = Notification.Name("calendarPanelWillShow")
 }
 
 // MARK: - Month Header View
@@ -214,7 +245,7 @@ struct MonthHeaderView: View {
 
     private func goToToday() {
         withAnimation(.easeInOut(duration: 0.2)) {
-            selectedMonth = Date()
+            NotificationCenter.default.post(name: .calendarPanelWillShow, object: nil)
         }
     }
 }
@@ -234,6 +265,7 @@ struct MonthGridView: View {
     @ObservedObject var manager: CalendarManager
     var language: String = "zh"
     var showLunar: Bool = true
+    var today: Date = Date()
 
     private var rowHeight: CGFloat { showLunar ? 46 : 37 }
     private static let headerHeight: CGFloat = 20
@@ -388,7 +420,7 @@ struct MonthGridView: View {
                             dayEvents: day.inMonth
                                 ? (evtsByDay[Calendar.current.startOfDay(for: day.date)] ?? [])
                                 : [],
-                            isToday: Calendar.current.isDateInToday(day.date),
+                            isToday: Calendar.current.isDate(day.date, inSameDayAs: today),
                             isOutsideMonth: !day.inMonth,
                             lunarText: showLunar && day.inMonth ? lunar.text : nil,
                             lunarIsFestival: lunar.isFestival,

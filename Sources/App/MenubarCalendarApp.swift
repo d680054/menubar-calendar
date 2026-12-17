@@ -309,6 +309,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func showPanel() {
         debugLog("showPanel called")
         guard let button = statusItem.button, let buttonWindow = button.window else { debugLog("no button/window"); return }
+        // Tell the popover view to refresh "today" and jump to the current month.
+        NotificationCenter.default.post(name: .calendarPanelWillShow, object: nil)
         let host = makePanel()
         host.layoutSubtreeIfNeeded()
 
