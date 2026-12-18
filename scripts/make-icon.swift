@@ -4,13 +4,13 @@
 //  .iconset folder, then call `iconutil` to produce Resources/AppIcon.icns.
 //
 //  Usage:
-//    swift scripts/make-icon.swift /tmp/AppIcon.iconset [card|white|blue]
+//    swift scripts/make-icon.swift /tmp/AppIcon.iconset [white|card|blue]
 //    iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
 //
 //  Styles:
-//    card  — transparent background, just the calendar card floating (default/current)
-//    white — white squircle with red header band (like the system Calendar icon)
-//    blue  — blue squircle background with floating white calendar card (previous)
+//    white — white squircle with red header band (default/current, like the system Calendar icon)
+//    card  — transparent background, just the calendar card floating
+//    blue  — blue squircle background with floating white calendar card
 //
 import AppKit
 import CoreGraphics
@@ -19,7 +19,7 @@ import Foundation
 let outDir = CommandLine.arguments.count > 1
     ? CommandLine.arguments[1]
     : "Resources/AppIcon.iconset"
-let styleName = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "card"
+let styleName = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "white"
 
 // Size table for a macOS .iconset: (file name, pixel size)
 let specs: [(String, Int)] = [

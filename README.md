@@ -70,8 +70,8 @@ gh release create v1.0.0 dist/MenubarCalendar.dmg dist/MenubarCalendar.dmg.sha25
 ### 重新生成应用图标
 
 ```bash
-# 样式可选 card（默认，透明底日历卡片）/ white（白底）/ blue（旧版蓝底）
-swift scripts/make-icon.swift /tmp/AppIcon.iconset card
+# 样式可选 white（默认，白底圆角）/ card（透明底日历卡片）/ blue（旧版蓝底）
+swift scripts/make-icon.swift /tmp/AppIcon.iconset white
 iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
 ```
 

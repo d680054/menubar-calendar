@@ -10,7 +10,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$PROJECT_DIR/.build"
 APP_NAME="MenubarCalendar"
 BUNDLE_ID="com.example.menubar-calendar"  # Replace before App Store submission.
-APP_VERSION="${APP_VERSION:-1.0.0}"
+APP_VERSION="${APP_VERSION:-1.1.1}"
 SDK_PATH="/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 
 if [[ ! -d "$SDK_PATH" ]]; then
