@@ -8,19 +8,50 @@ import AppKit
 
 // MARK: - Floating tooltip (fast, drawn outside the popover)
 
+/// Draws the wrapped tooltip text itself (an NSTextField label could truncate
+/// long single-line titles instead of wrapping them).
+final class TooltipLabelView: NSView {
+    var attributed: NSAttributedString = NSAttributedString(string: "")
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        attributed.draw(
+            with: bounds,
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        )
+    }
+}
+
 /// A lightweight floating tip window so holiday names never overlap the grid.
 final class TooltipController {
     static let shared = TooltipController()
     private var panel: NSPanel?
 
-    func show(_ text: String) {
+    /// Shows a floating tooltip near `anchor` (mouse location by default).
+    /// The box sizes itself to the text (wrapping long lines) and flips to the
+    /// left / above the anchor when it would otherwise run off the screen.
+    func show(_ text: String, anchor: NSPoint? = nil) {
         hide()
         let font = NSFont.systemFont(ofSize: 11)
-        let attrs: [NSAttributedString.Key: Any] = [.font: font]
-        let lines = text.components(separatedBy: "\n")
-        let sizes = lines.map { ($0 as NSString).size(withAttributes: attrs) }
-        let width = max((sizes.map { $0.width }.max() ?? 0) + 28, 30)
-        let height = sizes.reduce(0) { $0 + $1.height } + 10
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byWordWrapping
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
+        let attributed = NSAttributedString(string: text, attributes: attrs)
+        let maxTextWidth: CGFloat = 260
+        let naturalWidth = ceil((text.components(separatedBy: "\n")
+            .map { ($0 as NSString).size(withAttributes: attrs).width }
+            .max() ?? 0))
+        let textWidth = max(min(naturalWidth, maxTextWidth), 18)
+        let bounding = attributed.boundingRect(
+            with: NSSize(width: textWidth, height: 2000),
+            options: [.usesLineFragmentOrigin, .usesFontLeading]
+        )
+        let textHeight = ceil(bounding.height)
+        let horizontalPadding: CGFloat = 12
+        let verticalPadding: CGFloat = 7
+        let width = textWidth + horizontalPadding * 2
+        let height = textHeight + verticalPadding * 2
 
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
@@ -43,15 +74,37 @@ final class TooltipController {
         effect.layer?.cornerRadius = 6
         effect.layer?.masksToBounds = true
 
-        let label = NSTextField(labelWithString: text)
-        label.font = font
-        label.alignment = .center
-        label.frame = NSRect(x: 10, y: 5, width: width - 20, height: height - 10)
+        let label = TooltipLabelView(frame: NSRect(
+            x: horizontalPadding,
+            y: verticalPadding,
+            width: textWidth,
+            height: textHeight
+        ))
+        label.attributed = attributed
         effect.addSubview(label)
         panel.contentView = effect
 
-        let mouse = NSEvent.mouseLocation
-        panel.setFrameOrigin(NSPoint(x: mouse.x + 14, y: mouse.y - height - 12))
+        let point = anchor ?? NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
+        let visible = screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let gap: CGFloat = 12
+        let margin: CGFloat = 8
+
+        // Prefer below-right of the cursor; flip left/above when close to an edge.
+        var x = point.x + 14
+        if x + width > visible.maxX - margin {
+            x = point.x - width - 14
+        }
+        var y = point.y - height - gap
+        if y < visible.minY + margin {
+            y = point.y + gap
+        }
+        // Clamp as a last resort (e.g. tiny screens or very long tooltips).
+        x = min(max(x, visible.minX + margin), max(visible.minX + margin, visible.maxX - width - margin))
+        y = min(max(y, visible.minY + margin), max(visible.minY + margin, visible.maxY - height - margin))
+        panel.setFrameOrigin(NSPoint(x: x, y: y))
         panel.orderFront(nil)
         self.panel = panel
     }

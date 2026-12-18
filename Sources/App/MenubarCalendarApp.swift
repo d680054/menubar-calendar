@@ -216,6 +216,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 NotificationCenter.default.post(name: .openSettingsWindow, object: nil)
             }
         }
+
+        // Debug aid: show a tooltip anchored near the right screen edge when
+        // MBCAL_TOOLTIP_DEMO=1 (verifies text sizing and edge flipping).
+        if ProcessInfo.processInfo.environment["MBCAL_TOOLTIP_DEMO"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+                TooltipController.shared.show(
+                    "VIC Summer Holidays (2026–27)\nVIC Public Holiday",
+                    anchor: NSPoint(x: visible.maxX - 24, y: visible.midY)
+                )
+            }
+        }
     }
 
     private func updateTitle() {
