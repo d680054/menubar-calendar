@@ -244,6 +244,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 NotificationCenter.default.post(name: .calendarNoteDemo, object: nil)
             }
         }
+
     }
 
     private func updateTitle() {

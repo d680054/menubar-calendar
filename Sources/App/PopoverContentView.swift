@@ -176,12 +176,22 @@ struct PopoverContentView: View {
                     date: day,
                     text: $noteDraft,
                     language: language,
-                    onTextChange: { notesStore.setNote($0, for: day) },
+                    onTextChange: { newValue in
+                        // Ignore teardown updates (closing/switching day clears
+                        // the draft) so Done/close never wipes a saved note.
+                        if let selected = selectedDay,
+                           Calendar.current.isDate(selected, inSameDayAs: day) {
+                            notesStore.setNote(newValue, for: day)
+                        }
+                    },
                     onDelete: {
                         noteDraft = ""
                         notesStore.setNote("", for: day)
                     },
-                    onDone: { closeEditor() }
+                    onDone: {
+                        notesStore.setNote(noteDraft, for: day)
+                        closeEditor()
+                    }
                 )
             }
         }
@@ -203,10 +213,12 @@ struct PopoverContentView: View {
         // panel is shown, at calendar midnight, and via a light minute check.
         .onReceive(NotificationCenter.default.publisher(for: .calendarPanelWillShow)) { _ in
             let now = Date()
+            if let previousDay = selectedDay {
+                notesStore.setNote(noteDraft, for: previousDay)
+            }
             today = now
             selectedMonth = now
             selectedDay = nil
-            noteDraft = ""
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarNoteDemo)) { _ in
             let now = Date()
@@ -232,8 +244,10 @@ struct PopoverContentView: View {
     /// Opens the per-day note editor for the tapped day.
     private func selectDay(_ date: Date) {
         let day = Calendar.current.startOfDay(for: date)
-        if let selectedDay, Calendar.current.isDate(selectedDay, inSameDayAs: day) {
-            return
+        if let selectedDay {
+            if Calendar.current.isDate(selectedDay, inSameDayAs: day) { return }
+            // Persist the previous day's draft before switching editors.
+            notesStore.setNote(noteDraft, for: selectedDay)
         }
         selectedDay = day
         noteDraft = notesStore.note(for: day) ?? ""
@@ -241,7 +255,6 @@ struct PopoverContentView: View {
 
     private func closeEditor() {
         selectedDay = nil
-        noteDraft = ""
     }
 
     /// Lets the AppDelegate resize the popover panel vertically when the note
