@@ -136,8 +136,11 @@ enum GlassPalette {
 
 struct PopoverContentView: View {
     @EnvironmentObject var manager: CalendarManager
+    @StateObject private var notesStore = DayNotesStore.shared
     @State private var selectedMonth = Date()
     @State private var today = Date()
+    @State private var selectedDay: Date?
+    @State private var noteDraft = ""
     @AppStorage("calendar.language") private var language = "zh"
     @AppStorage("calendar.showLunar") private var showLunar = true
 
@@ -161,10 +164,37 @@ struct PopoverContentView: View {
                 manager: manager,
                 language: language,
                 showLunar: showLunar,
-                today: today
+                today: today,
+                notesStore: notesStore,
+                selectedDay: selectedDay,
+                onSelectDay: selectDay
             )
+
+            if let day = selectedDay {
+                Divider()
+                DayNoteEditor(
+                    date: day,
+                    text: $noteDraft,
+                    language: language,
+                    onTextChange: { notesStore.setNote($0, for: day) },
+                    onDelete: {
+                        noteDraft = ""
+                        notesStore.setNote("", for: day)
+                    },
+                    onDone: { closeEditor() }
+                )
+            }
         }
         .frame(width: 300)
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { reportContentHeight(proxy.size.height) }
+                    .onChange(of: proxy.size.height) { newHeight in
+                        reportContentHeight(newHeight)
+                    }
+            }
+        )
         .onDisappear {
             TooltipController.shared.hide()
         }
@@ -175,6 +205,15 @@ struct PopoverContentView: View {
             let now = Date()
             today = now
             selectedMonth = now
+            selectedDay = nil
+            noteDraft = ""
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarNoteDemo)) { _ in
+            let now = Date()
+            today = now
+            selectedMonth = now
+            selectedDay = Calendar.current.startOfDay(for: now)
+            noteDraft = notesStore.note(for: now) ?? ""
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             refreshTodayIfNeeded()
@@ -188,6 +227,28 @@ struct PopoverContentView: View {
         // Always go through the app delegate: it closes this panel first and
         // then creates or re-shows the settings window.
         NotificationCenter.default.post(name: .openSettingsWindow, object: nil)
+    }
+
+    /// Opens the per-day note editor for the tapped day.
+    private func selectDay(_ date: Date) {
+        let day = Calendar.current.startOfDay(for: date)
+        if let selectedDay, Calendar.current.isDate(selectedDay, inSameDayAs: day) {
+            return
+        }
+        selectedDay = day
+        noteDraft = notesStore.note(for: day) ?? ""
+    }
+
+    private func closeEditor() {
+        selectedDay = nil
+        noteDraft = ""
+    }
+
+    /// Lets the AppDelegate resize the popover panel vertically when the note
+    /// editor opens/closes.
+    private func reportContentHeight(_ height: CGFloat) {
+        guard height > 50 else { return }
+        NotificationCenter.default.post(name: .calendarPanelHeightChanged, object: height)
     }
 
     /// Moves the "today" marker when the date rolls over. If the user was
@@ -208,6 +269,8 @@ struct PopoverContentView: View {
 extension Notification.Name {
     static let openSettingsWindow = Notification.Name("openSettingsWindow")
     static let calendarPanelWillShow = Notification.Name("calendarPanelWillShow")
+    static let calendarPanelHeightChanged = Notification.Name("calendarPanelHeightChanged")
+    static let calendarNoteDemo = Notification.Name("calendarNoteDemo")
 }
 
 // MARK: - Month Header View
@@ -319,6 +382,9 @@ struct MonthGridView: View {
     var language: String = "zh"
     var showLunar: Bool = true
     var today: Date = Date()
+    @ObservedObject var notesStore: DayNotesStore
+    var selectedDay: Date? = nil
+    var onSelectDay: (Date) -> Void = { _ in }
 
     private var rowHeight: CGFloat { showLunar ? 46 : 37 }
     private static let headerHeight: CGFloat = 20
@@ -468,6 +534,10 @@ struct MonthGridView: View {
                     // Day cells.
                     ForEach(row.days) { day in
                         let lunar = LunarCalendarHelper.label(for: day.date)
+                        let note = day.inMonth ? notesStore.note(for: day.date) : nil
+                        let isSelected = day.inMonth && (selectedDay.map {
+                            Calendar.current.isDate($0, inSameDayAs: day.date)
+                        } ?? false)
                         DayCellView(
                             date: day.date,
                             dayEvents: day.inMonth
@@ -478,7 +548,10 @@ struct MonthGridView: View {
                             lunarText: showLunar && day.inMonth ? lunar.text : nil,
                             lunarIsFestival: lunar.isFestival,
                             cellHeight: rowHeight,
-                            language: language
+                            language: language,
+                            note: note,
+                            isSelected: isSelected,
+                            onTap: { if day.inMonth { onSelectDay(day.date) } }
                         )
                         .frame(maxWidth: .infinity)
                     }
@@ -510,6 +583,9 @@ struct DayCellView: View {
     var lunarIsFestival: Bool = false
     var cellHeight: CGFloat = 37
     var language: String = "zh"
+    var note: String? = nil
+    var isSelected: Bool = false
+    var onTap: () -> Void = {}
 
     @State private var isHovered = false
     @State private var hoverWork: DispatchWorkItem?
@@ -518,10 +594,14 @@ struct DayCellView: View {
         Calendar.current.component(.day, from: date)
     }
 
-    /// Tooltip text: one event per line.
+    /// Tooltip text: one event per line, plus the day's own note when present.
     private var tooltipText: String? {
-        guard !dayEvents.isEmpty else { return nil }
-        return dayEvents.map(\.title).joined(separator: "\n")
+        var lines = dayEvents.map(\.title)
+        if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append(note)
+        }
+        guard !lines.isEmpty else { return nil }
+        return lines.joined(separator: "\n")
     }
 
     /// Soft background tint for days covered by the Australian school holidays
@@ -558,11 +638,16 @@ struct DayCellView: View {
                     .padding(.horizontal, 1)
             }
 
-            // Event dots (max 3).
+            // Event dots (max 3); a day's own note gets a teal dot.
             HStack(spacing: 2) {
-                ForEach(dotEvents.prefix(3)) { event in
+                ForEach(dotEvents.prefix(note != nil ? 2 : 3)) { event in
                     Circle()
                         .fill(event.color)
+                        .frame(width: 4, height: 4)
+                }
+                if note != nil {
+                    Circle()
+                        .fill(Color(red: 0.18, green: 0.70, blue: 0.56))
                         .frame(width: 4, height: 4)
                 }
             }
@@ -580,13 +665,20 @@ struct DayCellView: View {
                     .fill(isHovered && !isToday ? GlassPalette.accent.opacity(0.10) : Color.clear)
                     .padding(.horizontal, 2)
                     .padding(.vertical, 1)
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(GlassPalette.accent, lineWidth: 1.5)
+                        .padding(.horizontal, 2)
+                        .padding(.vertical, 1)
+                }
             }
         )
         .contentShape(Rectangle())
+        .onTapGesture { onTap() }
         .onHover { hovering in
             isHovered = hovering
             hoverWork?.cancel()
-            if hovering, !dayEvents.isEmpty {
+            if hovering, tooltipText != nil {
                 let work = DispatchWorkItem {
                     if let tooltipText { TooltipController.shared.show(tooltipText) }
                 }
@@ -607,5 +699,74 @@ struct DayCellView: View {
         case "purple": return .purple
         default: return .gray
         }
+    }
+}
+
+// MARK: - Day Note Editor (inline panel below the month grid)
+
+struct DayNoteEditor: View {
+    let date: Date
+    @Binding var text: String
+    var language: String
+    var onTextChange: (String) -> Void
+    var onDelete: () -> Void
+    var onDone: () -> Void
+
+    private var dateTitle: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: language == "en" ? "en_US" : "zh_CN")
+        f.dateFormat = language == "en" ? "EEE, d MMM yyyy" : "M月d日 EEE"
+        return f.string(from: date)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(dateTitle)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(GlassPalette.primary)
+                Spacer()
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button(language == "zh" ? "清除" : "Clear") {
+                        text = ""
+                        onDelete()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundColor(.red.opacity(0.85))
+                }
+                Button(language == "zh" ? "完成" : "Done") { onDone() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(GlassPalette.accent)
+            }
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(language == "zh" ? "记录这天的任务或备注…" : "Add a task or note for this day…")
+                        .font(.system(size: 12))
+                        .foregroundColor(GlassPalette.secondary.opacity(0.85))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 8)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $text)
+                    .font(.system(size: 12))
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 3)
+                    .frame(height: 62)
+                    .background(Color.white.opacity(0.72))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.black.opacity(0.10), lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .onChange(of: text) { newValue in
+                onTextChange(newValue)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 }

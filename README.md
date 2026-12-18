@@ -11,6 +11,7 @@
 - **三个预设日历源**：中国节气、中国法定节假日、澳大利亚公共假期（默认 NSW，可切换州）
 - **澳大利亚学校假期**：内置 8 个州/领地 2026–2028 年学校假期（离线 ICS，橙色圆点），随公共假期一起切换州/领地
 - **自定义 ICS 订阅**：添加任意 HTTPS ICS URL
+- **每日任务/备注**：点击任意日期在下方输入框记录自己的内容，自动保存在本机（`calendar.dayNotes`），有备注的日期显示青绿色小圆点、悬停可见完整内容
 - **侧边栏开关**：快速切换各源的显示/隐藏
 - **自动刷新**：后台定时下载 ICS（每小时/每天/每周可选）
 - **本地缓存**：JSON 持久化，离线可查看已加载数据
@@ -115,6 +116,7 @@ menubar-calendar/
 │   │   ├── CalendarSource.swift # 日历源注册表
 │   │   ├── EventStore.swift   # JSON 本地缓存
 │   │   ├── AppSettings.swift  # UserDefaults 设置持久化
+│   │   ├── DayNotesStore.swift # 每日任务/备注持久化
 │   │   └── CalendarManager.swift # ObservableObject 管理器
 │   └── App/                   # SwiftUI UI 层
 │       ├── MenubarCalendarApp.swift # @main 入口 + AppDelegate

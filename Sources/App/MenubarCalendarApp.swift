@@ -192,6 +192,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil
         )
 
+        // Resize the popover panel when the inline note editor opens/closes.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handlePanelHeightChanged(_:)),
+            name: .calendarPanelHeightChanged,
+            object: nil
+        )
+
         // Observe launch-at-login toggles from settings.
         NotificationCenter.default.addObserver(
             self,
@@ -226,6 +234,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     "VIC Summer Holidays (2026–27)\nVIC Public Holiday",
                     anchor: NSPoint(x: visible.maxX - 24, y: visible.midY)
                 )
+            }
+        }
+
+        // Debug aid: open the note editor for today when MBCAL_NOTE_DEMO=1
+        // (combine with MBCAL_SHOW_POPOVER=1).
+        if ProcessInfo.processInfo.environment["MBCAL_NOTE_DEMO"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                NotificationCenter.default.post(name: .calendarNoteDemo, object: nil)
             }
         }
     }
@@ -500,6 +516,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func handleUpdateLaunchAtLogin(_ notification: Notification) {
         applyLaunchAtLogin()
+    }
+
+    /// Keeps the popover's top edge fixed while its height changes (the note
+    /// editor appears below the calendar grid).
+    @objc private func handlePanelHeightChanged(_ notification: Notification) {
+        guard let height = notification.object as? CGFloat, height > 50,
+              let panel, panel.isVisible else { return }
+        let current = panel.frame
+        guard abs(height - current.height) > 0.5 else { return }
+        let newFrame = NSRect(
+            x: current.origin.x,
+            y: current.maxY - height,
+            width: current.width,
+            height: height
+        )
+        panel.setFrame(newFrame, display: true)
     }
 }
 

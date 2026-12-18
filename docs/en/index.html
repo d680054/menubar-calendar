@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="../assets/icon.png">
 <link rel="stylesheet" href="../style.css">
 </head>
-<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.0.3">
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.1.0">
 
 <header class="nav">
   <div class="wrap nav-inner">
@@ -38,7 +38,7 @@
         </svg>
         Download for macOS (.dmg)
       </a>
-      <div class="hero-meta">Free · v<span id="versionText">1.0.3</span> · macOS 13+ · Apple Silicon (M-series) · Works offline</div>
+      <div class="hero-meta">Free · v<span id="versionText">1.1.0</span> · macOS 13+ · Apple Silicon (M-series) · Works offline</div>
       <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">All releases / SHA256 checksums</a></div>
     </div>
   </section>
@@ -100,7 +100,7 @@
       <img class="shot shot-cal" src="../assets/screenshot-calendar.png" alt="Month view screenshot: December school holidays shown as soft orange rounded blocks">
       <div>
         <h2>Today and holidays at a glance</h2>
-        <p class="section-sub" style="margin-bottom:14px">Always in your menu bar — click to open the month view with lunar dates. Continuous school holiday days get a soft rounded block per source; public holidays show as small coloured dots:</p>
+        <p class="section-sub" style="margin-bottom:14px">Always in your menu bar — click to open the month view with lunar dates. Click any day to jot down your own task or note (shown on hover); continuous school holiday days get a soft rounded block per source, and public holidays show as small coloured dots:</p>
         <p style="font-size:14.5px;color:var(--muted);margin:0">
           <span class="dot dot-orange"></span>Australian school holidays (soft rounded blocks)<br>
           <span class="dot dot-blue"></span>Australian public holidays<br>
@@ -154,6 +154,10 @@
       <h2>FAQ</h2>
       <p class="section-sub">About installation, compatibility and data sources.</p>
 
+      <details class="faq" open>
+        <summary>Can I add my own task or note to a day?</summary>
+        <p>Yes. Click any day in the month view and an input box appears below the calendar — type your task or note and it saves automatically on your Mac. Days with a note show a small teal dot, and hovering reveals the full text. Click Done to close the editor.</p>
+      </details>
       <details class="faq">
         <summary>Why does macOS say the developer cannot be verified on first launch?</summary>
         <p>The app is not signed or notarized with a paid Apple Developer account ($99/year), so you need to allow it once in System Settings — see “Two-step install” above. After that it opens normally.</p>
