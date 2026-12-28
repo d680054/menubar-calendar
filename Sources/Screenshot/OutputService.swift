@@ -35,11 +35,11 @@ final class OutputService {
     func save(_ shot: Screenshot, completion: @escaping (URL?) -> Void) {
         let format = ScreenshotSettings.shared.format
         write(ImageExport.data(shot.image, format: format, scale: shot.scale),
-              format: format, scale: shot.scale, completion: completion)
+              format: format, completion: completion)
     }
 
     /// Writes an already encoded image where Save would.
-    func write(_ data: Data?, format: ImageFormat, scale: CGFloat,
+    func write(_ data: Data?, format: ImageFormat,
                completion: @escaping (URL?) -> Void) {
         let settings = ScreenshotSettings.shared
         guard let data else {
@@ -47,7 +47,7 @@ final class OutputService {
             completion(nil)
             return
         }
-        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: scale)
+        let name = FileNameRule.baseName(for: Date())
 
         if let folder = settings.saveFolder {
             let url = FileNameRule.unusedURL(in: folder, baseName: name, ext: format.rawValue) {
@@ -106,9 +106,9 @@ final class OutputService {
     }
 
     /// The same for an already encoded image.
-    func openInPreview(_ data: Data, format: ImageFormat, scale: CGFloat,
+    func openInPreview(_ data: Data, format: ImageFormat,
                        completion: @escaping (Error?) -> Void) {
-        do { open(try writeForPreview(data, format: format, scale: scale, in: PreviewFiles.folder), completion: completion) }
+        do { open(try writeForPreview(data, format: format, in: PreviewFiles.folder), completion: completion) }
         catch { completion(error) }
     }
 
@@ -131,12 +131,11 @@ final class OutputService {
         guard let data = ImageExport.data(shot.image, format: format, scale: shot.scale) else {
             throw CaptureError.cropFailed
         }
-        return try writeForPreview(data, format: format, scale: shot.scale, in: folder)
+        return try writeForPreview(data, format: format, in: folder)
     }
 
-    private func writeForPreview(_ data: Data, format: ImageFormat, scale: CGFloat, in folder: URL) throws -> URL {
-        let settings = ScreenshotSettings.shared
-        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: scale)
+    private func writeForPreview(_ data: Data, format: ImageFormat, in folder: URL) throws -> URL {
+        let name = FileNameRule.baseName(for: Date())
         return try PreviewFiles.write(data, baseName: name, ext: format.rawValue, in: folder)
     }
 

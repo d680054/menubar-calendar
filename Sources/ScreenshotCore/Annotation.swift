@@ -7,7 +7,7 @@
 import CoreGraphics
 
 enum MarkTool: String, CaseIterable {
-    case select, rectangle, ellipse, line, arrow, pencil, pixelate, text, number, highlight
+    case select, rectangle, ellipse, line, arrow, pencil, pixelate, cover, text, number, highlight
 
     /// Stroke width; font size for text, block size for pixelate, diameter
     /// for a numbered marker. All in points.
@@ -16,7 +16,7 @@ enum MarkTool: String, CaseIterable {
         case .text: return 20
         case .pixelate: return 12
         case .number: return 24
-        case .highlight: return 1
+        case .highlight, .cover: return 1
         default: return 4
         }
     }
@@ -26,13 +26,14 @@ enum MarkTool: String, CaseIterable {
         case .text: return 10...72
         case .pixelate: return 8...40
         case .number: return 16...64
-        case .highlight: return 1...1
+        case .highlight, .cover: return 1...1
         default: return 1...20
         }
     }
 
     var hasStyle: Bool { self != .highlight }
     var hasColor: Bool { self != .highlight && self != .pixelate }
+    var hasSize: Bool { self != .highlight && self != .cover }
 }
 
 enum MarkColor: String, CaseIterable {
@@ -72,6 +73,8 @@ enum MarkShape: Equatable {
     case arrow(CGPoint, CGPoint)
     case freehand([CGPoint])
     case pixelate(CGRect)
+    /// A solid, fully opaque rectangle hiding what is under it.
+    case cover(CGRect)
     case highlight(CGRect)
     /// A numbered marker's centre. Its number comes from the mark order.
     case number(CGPoint)
@@ -93,6 +96,7 @@ struct Annotation: Equatable {
         case .freehand: return .pencil
         case .text: return .text
         case .pixelate: return .pixelate
+        case .cover: return .cover
         case .highlight: return .highlight
         case .number: return .number
         }

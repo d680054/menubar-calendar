@@ -23,6 +23,11 @@ struct Shortcut: Codable, Equatable {
         122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90
     ]
 
+    /// The same keys, whatever name was recorded for them.
+    func sameKeys(as other: Shortcut?) -> Bool {
+        other.map { $0.keyCode == keyCode && $0.modifiers == modifiers } ?? false
+    }
+
     /// Needs ⌘ or ⌃ (macOS 15 restricted Option/Shift-only hot keys), except
     /// for function keys.
     var isAllowed: Bool {

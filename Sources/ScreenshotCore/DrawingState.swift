@@ -21,11 +21,14 @@ struct DrawingState {
     private(set) var selectedID: Int?
     private(set) var gesture: Gesture?
     var color: MarkColor
+    /// The solid cover keeps its own colour.
+    var coverColor: MarkColor
     var sizes: [MarkTool: CGFloat]
     private var nextID = 1
 
-    init(color: MarkColor = .red, sizes: [MarkTool: CGFloat] = [:]) {
+    init(color: MarkColor = .red, coverColor: MarkColor = .black, sizes: [MarkTool: CGFloat] = [:]) {
         self.color = color
+        self.coverColor = coverColor
         self.sizes = sizes
     }
 
@@ -42,7 +45,7 @@ struct DrawingState {
 
     func style(for tool: MarkTool) -> MarkStyle {
         let size = sizes[tool] ?? tool.defaultSize
-        return MarkStyle(color: color,
+        return MarkStyle(color: tool == .cover ? coverColor : color,
                          size: min(max(size, tool.sizeRange.lowerBound), tool.sizeRange.upperBound))
     }
 
@@ -92,6 +95,7 @@ struct DrawingState {
         case .arrow: shape = .arrow(p, p)
         case .pencil: shape = .freehand([p])
         case .pixelate: shape = .pixelate(CGRect(origin: p, size: .zero))
+        case .cover: shape = .cover(CGRect(origin: p, size: .zero))
         case .highlight: shape = .highlight(CGRect(origin: p, size: .zero))
         case .number: shape = .number(p)
         case .select, .text: return
@@ -131,6 +135,7 @@ struct DrawingState {
                 }
                 mark.shape = .freehand(points)
             case .pixelate: mark.shape = .pixelate(AnnotationGeometry.box(start, end))
+            case .cover: mark.shape = .cover(AnnotationGeometry.box(start, end))
             case .highlight: mark.shape = .highlight(AnnotationGeometry.box(start, end))
             // Dragging before release positions the marker.
             case .number: mark.shape = .number(end)
@@ -189,7 +194,7 @@ struct DrawingState {
     // MARK: Commands
 
     mutating func setColor(_ new: MarkColor) {
-        color = new
+        if (selected?.tool ?? tool) == .cover { coverColor = new } else { color = new }
         guard var mark = selected else { return }
         mark.style.color = new
         document.apply { marks in

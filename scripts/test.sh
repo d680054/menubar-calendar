@@ -5,7 +5,7 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SDK_PATH="/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 OUT="$(mktemp -d)"
-trap 'rm -rf "$OUT"' EXIT
+trap 'rm -rf "$OUT"; defaults delete capture-route-tests >/dev/null 2>&1 || true' EXIT
 
 # Optimised: the scroll matching cases are far too slow otherwise.
 swiftc -O \
@@ -32,3 +32,23 @@ swiftc -O \
     -o "$OUT/scroll-session-tests"
 
 "$OUT/scroll-session-tests"
+
+# Every route out of a capture, through the real CaptureSession.
+CAPTURE_SOURCES=()
+for file in "$PROJECT_DIR"/Sources/Screenshot/*.swift; do
+    case "$(basename "$file")" in
+        # These need the app around them.
+        ScreenshotController.swift|ScreenshotSettingsView.swift|ShortcutRecorder.swift) ;;
+        *) CAPTURE_SOURCES+=("$file") ;;
+    esac
+done
+swiftc -O \
+    -module-cache-path "$PROJECT_DIR/.build/mc26" \
+    -sdk "$SDK_PATH" \
+    -target arm64-apple-macos13.0 \
+    "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
+    "${CAPTURE_SOURCES[@]}" \
+    "$PROJECT_DIR"/Tests/CaptureRouteTests/main.swift \
+    -o "$OUT/capture-route-tests"
+
+"$OUT/capture-route-tests"

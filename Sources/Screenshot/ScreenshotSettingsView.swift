@@ -18,9 +18,9 @@ struct ScreenshotSettingsView: View {
     @State private var notifies = ScreenshotSettings.shared.notifies
     @State private var playsSound = ScreenshotSettings.shared.playsSound
     @State private var haptics = ScreenshotSettings.shared.haptics
-    @State private var nameRule = ScreenshotSettings.shared.fileNameTemplate
     @State private var notificationsDenied = false
     @AppStorage(CaptureNotifier.errorKey) private var notificationError = ""
+    @State private var timedDelay = ScreenshotSettings.shared.timedDelay
 
     private func text(_ zh: String, _ en: String) -> String { language == "en" ? en : zh }
 
@@ -60,17 +60,6 @@ struct ScreenshotSettingsView: View {
         }
     }
 
-    private var tagNames: [String: (String, String)] {
-        ["date": ("日期", "Date"), "time": ("时间", "Time"), "scale": ("倍率", "Scale"),
-         "year": ("年", "Year"), "month": ("月", "Month"), "day": ("日", "Day"), "hour": ("时", "Hour"),
-         "minute": ("分", "Minute"), "second": ("秒", "Second"), "weekday": ("星期", "Weekday")]
-    }
-
-    private func setNameRule(_ rule: String) {
-        nameRule = rule
-        ScreenshotSettings.shared.fileNameTemplate = rule
-    }
-
     @ViewBuilder
     private var settings: some View {
         Section(header: Text(text("快捷键", "Shortcut"))) {
@@ -78,12 +67,33 @@ struct ScreenshotSettingsView: View {
                 Text(text("截图", "Take screenshot"))
                 Spacer()
                 ShortcutRecorder(title: controller.shortcut?.displayString
-                                 ?? text("点击录制", "Click to record"))
+                                 ?? text("点击录制", "Click to record"),
+                                 record: { controller.setShortcut($0) })
                     .fixedSize()
                 Button(text("清除", "Clear")) { controller.setShortcut(nil) }
                     .disabled(controller.shortcut == nil)
             }
             if let error = controller.registrationError {
+                Text(error).font(.caption).foregroundColor(.red)
+            }
+            HStack {
+                Text(text("定时截图", "Timed screenshot"))
+                Spacer()
+                ShortcutRecorder(title: controller.timedShortcut?.displayString
+                                 ?? text("点击录制", "Click to record"),
+                                 record: { controller.setTimedShortcut($0) })
+                    .fixedSize()
+                Button(text("清除", "Clear")) { controller.setTimedShortcut(nil) }
+                    .disabled(controller.timedShortcut == nil)
+            }
+            Picker(text("快捷键的延时", "Shortcut delay"), selection: Binding(
+                get: { timedDelay },
+                set: { timedDelay = $0; ScreenshotSettings.shared.timedDelay = $0 }
+            )) {
+                ForEach(TimedCapture.delays, id: \.self) { Text(text("\($0) 秒", "\($0) s")).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if let error = controller.timedError {
                 Text(error).font(.caption).foregroundColor(.red)
             }
         }
@@ -145,29 +155,6 @@ struct ScreenshotSettingsView: View {
                 Button(text("选择…", "Choose…")) { chooseFolder() }
                 Button(text("清除", "Clear")) { setFolder(nil) }
                     .disabled(folder == nil)
-            }
-        }
-
-        Section(header: Text(text("文件名规则", "File name rules"))) {
-            TextField(text("规则", "Rule"), text: Binding(get: { nameRule }, set: { setNameRule($0) }))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64))], alignment: .leading, spacing: 6) {
-                ForEach(FileNameRule.tags, id: \.self) { tag in
-                    Button(tagNames[tag].map { text($0.0, $0.1) } ?? tag) { setNameRule(nameRule + "{\(tag)}") }
-                        .help("{\(tag)}")
-                }
-            }
-            HStack {
-                Text(text("预览", "Preview"))
-                Spacer()
-                Text(FileNameRule.baseName(for: Date(), template: nameRule, scale: 2) + ".\(format.rawValue)")
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            HStack {
-                Spacer()
-                Button(text("恢复默认", "Reset")) { setNameRule(FileNameRule.defaultTemplate) }
-                    .disabled(nameRule == FileNameRule.defaultTemplate)
             }
         }
 

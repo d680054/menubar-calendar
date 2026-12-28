@@ -22,11 +22,16 @@ final class ScreenshotController: ObservableObject {
 
     @Published private(set) var shortcut: Shortcut?
     @Published private(set) var registrationError: String?
+    @Published private(set) var timedShortcut: Shortcut?
+    @Published private(set) var timedError: String?
 
     /// Called once the screen is frozen, so the calendar popover can close.
     var onCaptured: (() -> Void)?
 
     private let hotKey = HotKey()
+    private let timedHotKey = HotKey(number: 4)
+    /// Running before a timed screenshot; `busy` stays false for it.
+    private var countdown: CaptureCountdown?
     private let output = OutputService()
     private var session: CaptureSession?
     /// A running scrolling capture; `busy` stays true for it.
@@ -43,6 +48,7 @@ final class ScreenshotController: ObservableObject {
 
     private init() {
         shortcut = ScreenshotSettings.shared.shortcut
+        timedShortcut = ScreenshotSettings.shared.timedShortcut
     }
 
     // MARK: Shortcut
@@ -59,19 +65,54 @@ final class ScreenshotController: ObservableObject {
         hotKey.onPress = { [weak self] in
             MainActor.assumeIsolated { self?.capture() }
         }
+        timedHotKey.onPress = { [weak self] in
+            MainActor.assumeIsolated { self?.startTimed(seconds: ScreenshotSettings.shared.timedDelay) }
+        }
         registerShortcut()
     }
 
     func setShortcut(_ new: Shortcut?) {
+        if let new, new.sameKeys(as: timedShortcut) {
+            registerShortcut()
+            registrationError = screenshotText("\(new.displayString) 已用于定时截图，请换一个。",
+                                               "\(new.displayString) is the timed screenshot's. Choose another.")
+            return
+        }
         ScreenshotSettings.shared.shortcut = new
         shortcut = new
         registerShortcut()
     }
 
+    func setTimedShortcut(_ new: Shortcut?) {
+        if let new, new.sameKeys(as: shortcut) {
+            registerShortcut()
+            timedError = screenshotText("\(new.displayString) 已用于截图，请换一个。",
+                                        "\(new.displayString) takes a screenshot. Choose another.")
+            return
+        }
+        ScreenshotSettings.shared.timedShortcut = new
+        timedShortcut = new
+        registerShortcut()
+    }
+
     /// Released while the recorder listens, so the current keys can be typed.
-    func suspendShortcut() { hotKey.unregister() }
+    func suspendShortcut() {
+        hotKey.unregister()
+        timedHotKey.unregister()
+    }
 
     func registerShortcut() {
+        timedError = nil
+        if Self.isSupported, let timedShortcut {
+            let status = timedHotKey.register(timedShortcut)
+            if status != noErr {
+                timedError = screenshotText(
+                    "无法注册快捷键 \(timedShortcut.displayString)（错误 \(status)），请换一个。",
+                    "Could not register \(timedShortcut.displayString) (error \(status)). Choose another.")
+            }
+        } else {
+            timedHotKey.unregister()
+        }
         registrationError = nil
         guard Self.isSupported else { return }
         guard let shortcut else {
@@ -90,6 +131,11 @@ final class ScreenshotController: ObservableObject {
 
     func capture() {
         guard #available(macOS 14.0, *) else { return }
+        // The screenshot shortcut stops a countdown.
+        if countdown != nil {
+            cancelTimed()
+            return
+        }
         // A question is on screen, or a save panel: finish that first.
         if result?.flow.work == .saving || busy {
             output.bringSavePanelForward()
@@ -99,13 +145,7 @@ final class ScreenshotController: ObservableObject {
         busy = true
 
         guard CGPreflightScreenCaptureAccess() else {
-            // The system prompt is requested once per launch; after that only
-            // our explanation is shown.
-            if !didRequestPermission {
-                didRequestPermission = true
-                _ = CGRequestScreenCaptureAccess()
-            }
-            PermissionPrompt.show()
+            askPermission()
             busy = false
             return
         }
@@ -142,6 +182,65 @@ final class ScreenshotController: ObservableObject {
         }
     }
 
+    private func askPermission() {
+        // The system prompt is requested once per launch; after that only
+        // our explanation is shown.
+        if !didRequestPermission {
+            didRequestPermission = true
+            _ = CGRequestScreenCaptureAccess()
+        }
+        PermissionPrompt.show()
+    }
+
+    // MARK: Timed capture
+
+    var isCountingDown: Bool { countdown != nil }
+
+    /// Counts down, then captures as usual. Asked again while counting, it
+    /// cancels instead.
+    func startTimed(seconds: Int) {
+        guard Self.isSupported else { return }
+        let occupied = busy || result?.flow.work == .saving || result?.asking == true
+        switch TimedCapture.action(counting: countdown != nil, busy: occupied,
+                                   permitted: CGPreflightScreenCaptureAccess()) {
+        case .cancel:
+            cancelTimed()
+        case .ignore:
+            output.bringSavePanelForward()
+        case .askPermission:
+            askPermission()
+        case .start:
+            let mouse = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+            guard let screen else { return }
+            let countdown = CaptureCountdown(
+                seconds: seconds, hint: cancelHint, visibleFrame: screen.visibleFrame,
+                fire: { [weak self] in
+                    self?.countdown = nil
+                    // Long enough for the countdown to be off the screen.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        MainActor.assumeIsolated { self?.capture() }
+                    }
+                },
+                cancelled: { [weak self] in self?.countdown = nil })
+            self.countdown = countdown
+            countdown.start()
+        }
+    }
+
+    func cancelTimed() { countdown?.cancel() }
+
+    private var cancelHint: String {
+        let keys = [shortcut, timedShortcut].compactMap { $0?.displayString }
+        if keys.isEmpty {
+            return screenshotText("取消：菜单栏右键菜单 →「取消定时截图」",
+                                  "To cancel: menu bar menu → Cancel Timed Screenshot")
+        }
+        let list = keys.joined(separator: screenshotText(" 或 ", " or "))
+        return screenshotText("取消：按 \(list)，或从菜单取消",
+                              "To cancel: \(list), or Cancel Timed Screenshot in the menu")
+    }
+
     private func present(_ displays: [DisplayCapture], windows: [WindowInfo]) {
         // The display at (0, 0) defines the CoreGraphics coordinate flip.
         guard let primary = displays.first(where: { $0.frame.origin == .zero }) else {
@@ -152,6 +251,7 @@ final class ScreenshotController: ObservableObject {
                                      primaryHeight: primary.frame.height,
                                      lastRegion: ScreenshotSettings.shared.lastRegion,
                                      drawing: DrawingState(color: ScreenshotSettings.shared.markColor,
+                                                           coverColor: ScreenshotSettings.shared.coverColor,
                                                            sizes: ScreenshotSettings.shared.markSizes))
         session.options = ScreenshotSettings.shared.finishOptions
         session.onHaptic = { if ScreenshotSettings.shared.haptics { Feedback.tap() } }
@@ -276,6 +376,7 @@ final class ScreenshotController: ObservableObject {
 
     /// The app is quitting: give back the keys and the stream.
     func terminate() {
+        cancelTimed()
         if #available(macOS 14.0, *) { (scroll as? ScrollSession)?.finish(.quit) }
     }
 

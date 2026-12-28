@@ -230,13 +230,13 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
     func copy(_ data: Data) -> Bool { output.put(data) }
 
     func save(_ data: Data, format: ImageFormat, done: @escaping @MainActor (URL?) -> Void) {
-        output.write(data, format: format, scale: shot.scale) { url in
+        output.write(data, format: format) { url in
             MainActor.assumeIsolated { done(url) }
         }
     }
 
     func openInPreview(_ data: Data, format: ImageFormat, done: @escaping @MainActor (Error?) -> Void) {
-        output.openInPreview(data, format: format, scale: shot.scale) { error in
+        output.openInPreview(data, format: format) { error in
             MainActor.assumeIsolated { done(error) }
         }
     }
@@ -249,7 +249,7 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
             DispatchQueue.global(qos: .userInitiated).async {
                 let data = ImageExport.data(shot.image, format: format, scale: shot.scale)
                 DispatchQueue.main.async {
-                    MainActor.assumeIsolated { output.write(data, format: format, scale: shot.scale) { _ in } }
+                    MainActor.assumeIsolated { output.write(data, format: format) { _ in } }
                 }
             }
         }

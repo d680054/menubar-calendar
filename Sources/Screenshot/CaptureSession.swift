@@ -64,6 +64,8 @@ final class CaptureSession {
     var options = FinishOptions()
     /// Where C puts the colour (replaced in tests).
     var pasteboard = NSPasteboard.general
+    /// Where the pointer really is (replaced in tests).
+    var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
 
     private(set) var state: SelectionState
     private(set) var drawing: DrawingState
@@ -121,10 +123,17 @@ final class CaptureSession {
         overlays = zip(displays, views).map { OverlayWindow(frame: $0.frame, view: $1) }
         observeInterruptions()
         overlays.forEach { $0.orderFrontRegardless() }
-        let mouse = NSEvent.mouseLocation
+        let mouse = pointerLocation()
         let index = displays.firstIndex { $0.frame.contains(mouse) } ?? 0
         focus(display: index)
-        pointerMoved(to: mouse, display: index)
+        waitForMovement(at: mouse, display: index)
+    }
+
+    /// The first state: every display dimmed, nothing picked out.
+    func waitForMovement(at point: CGPoint, display: Int) {
+        state.waitForMovement(from: point)
+        track(point, display)
+        redraw()
     }
 
     /// Anything that could leave an overlay unreachable cancels the session.
@@ -166,6 +175,7 @@ final class CaptureSession {
     // MARK: Pointer (global AppKit points)
 
     func pointerMoved(to point: CGPoint, display: Int) {
+        if state.isWaitingForMovement, !state.pointerIs(at: pointerLocation()) { return }
         track(point, display)
         let new = state.rect == nil && state.mode == .idle
             ? windowRect(at: point, display: display).map { ($0, display) } : nil
@@ -185,6 +195,11 @@ final class CaptureSession {
             track(point, display)
             redraw()
             return
+        }
+        // A press without moving first: show what is under it, as a move would.
+        if state.isWaitingForMovement {
+            state.stopWaiting()
+            pointerMoved(to: point, display: display)
         }
         focus(display: display)
         track(point, display)
@@ -570,7 +585,7 @@ final class CaptureSession {
 
     /// The pixel to magnify, only while choosing, drawing or resizing.
     var magnifierTarget: (display: Int, x: Int, y: Int, anchor: CGPoint)? {
-        guard let pointer else { return nil }
+        guard let pointer, !state.isWaitingForMovement else { return nil }
         var index = pointer.display
         var point = pointer.point
         var insideRight = false
@@ -740,8 +755,8 @@ final class CaptureSession {
         }
         var textSource: CGImage?
         if action == .recognize {
-            // Pixelated stays pixelated; other marks would only confuse it.
-            let hidden = drawing.marks.filter { $0.tool == .pixelate }
+            // Pixelated and covered stay hidden; other marks would only confuse it.
+            let hidden = drawing.marks.filter { $0.tool == .pixelate || $0.tool == .cover }
             guard let read = hidden.isEmpty ? shape : AnnotationRenderer.export(
                     cropped: shape, crop: crop, imageHeight: display.image.height,
                     scale: scale, marks: hidden, frozen: source),
@@ -780,6 +795,7 @@ final class CaptureSession {
         observers.forEach { $0.0.removeObserver($0.1) }
         observers = []
         ScreenshotSettings.shared.markColor = drawing.color
+        ScreenshotSettings.shared.coverColor = drawing.coverColor
         ScreenshotSettings.shared.markSizes = drawing.sizes
         editing = nil
         views.forEach { $0.discardEditor() }

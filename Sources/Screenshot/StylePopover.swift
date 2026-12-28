@@ -87,8 +87,15 @@ final class StylePopover: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(tool: MarkTool, style: MarkStyle) {
-        setFrameSize(CGSize(width: tool.hasColor ? 250 : 140, height: 52))
-        swatches.forEach { $0.isHidden = !tool.hasColor }
+        setFrameSize(CGSize(width: !tool.hasColor ? 140 : tool.hasSize ? 250 : 120, height: 52))
+        // Without a size the colours stand alone.
+        let left = tool.hasSize ? 140 : 10
+        for (index, swatch) in swatches.enumerated() {
+            swatch.isHidden = !tool.hasColor
+            swatch.frame.origin.x = CGFloat(left + (index % 4) * 26)
+        }
+        slider.isHidden = !tool.hasSize
+        value.isHidden = !tool.hasSize
         slider.minValue = Double(tool.sizeRange.lowerBound)
         slider.maxValue = Double(tool.sizeRange.upperBound)
         slider.doubleValue = Double(style.size)

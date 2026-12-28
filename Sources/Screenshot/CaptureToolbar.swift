@@ -63,6 +63,7 @@ final class CaptureToolbar: NSView {
             (.arrow, "arrow.up.right", "箭头 (4)", "Arrow (4)"),
             (.pencil, "pencil", "画笔 (5)", "Pencil (5)"),
             (.pixelate, "squareshape.split.3x3", "马赛克 (6)", "Pixelate (6)"),
+            (.cover, "rectangle.fill", "实心遮盖 (0)", "Solid cover (0)"),
             // Drawn as a word: see `textIcon`. The name is English in both languages.
             (.text, "", "Text", "Text"),
             (.number, "1.circle", "序号 (8)", "Numbered marker (8)"),

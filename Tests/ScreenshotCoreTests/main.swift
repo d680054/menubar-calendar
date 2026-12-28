@@ -853,19 +853,13 @@ expect(DrawingState().style(for: .pixelate).size, 12, "default block")
 
 let nameDate = Date(timeIntervalSince1970: 1_798_476_181) // 2026-12-28 16:43:01 UTC
 let utc = TimeZone(identifier: "UTC")!
-func named(_ template: String, scale: CGFloat = 1) -> String {
-    FileNameRule.baseName(for: nameDate, template: template, scale: scale, timeZone: utc)
-}
-expect(named(FileNameRule.defaultTemplate), "Screenshot_2026-12-28_16-43-01", "default name")
-expect(named("{year}{month}{day} {hour}.{minute}.{second} {weekday}{scale}", scale: 2),
-       "20261228 16.43.01 Mon@2x", "every tag")
-expect(named("a{scale}"), "a@1x", "1x tag")
-expect(named("../../.hidden/a:b*c?d\"e<f>g|h%i\\j\n"), "hiddenabcdefghij", "unsafe characters and leading dots")
-expect(named("  . .x "), "x", "leading dots and spaces")
-expect(named(""), "Screenshot_2026-12-28_16-43-01", "empty falls back")
-expect(named(" /.. "), "Screenshot_2026-12-28_16-43-01", "nothing left falls back")
-expect(named("{nope} 截图"), "{nope} 截图", "unknown tags and other scripts kept")
-expect(named(String(repeating: "长", count: 300)).utf8.count <= FileNameRule.maximumBytes, true, "length limited")
+expect(FileNameRule.baseName(for: nameDate, timeZone: utc), "Screenshot_2026-12-28_16-43-01", "default name")
+expect(FileNameRule.cleaned("../../.hidden/a:b*c?d\"e<f>g|h%i\\j\n"), "hiddenabcdefghij",
+       "unsafe characters and leading dots")
+expect(FileNameRule.cleaned("  . .x "), "x", "leading dots and spaces")
+expect(FileNameRule.cleaned("{nope} 截图"), "{nope} 截图", "braces and other scripts kept")
+expect(FileNameRule.cleaned(String(repeating: "长", count: 300)).utf8.count <= FileNameRule.maximumBytes,
+       true, "length limited")
 
 let oldSuite = "mbc-tests-\(ProcessInfo.processInfo.processIdentifier)"
 let oldDefaults = UserDefaults(suiteName: oldSuite)!
@@ -873,7 +867,6 @@ oldDefaults.set("jpg", forKey: "screenshot.format")
 let fresh = ScreenshotSettings(defaults: oldDefaults)
 expect([fresh.margin, fresh.windowShadow, fresh.transparentBackground, fresh.notifies, fresh.playsSound, fresh.haptics],
        [false, true, true, true, true, true], "finishing defaults with older settings")
-expect(fresh.fileNameTemplate, FileNameRule.defaultTemplate, "default rule")
 expect(fresh.finishOptions.transparent, false, "jpg is never transparent")
 fresh.format = .png
 expect(fresh.finishOptions.transparent, true, "png follows the setting")
@@ -1837,6 +1830,45 @@ MainActor.assumeIsolated {
            [.button(.copy), .button(.save), .button(.preview), .button(.text), .close, .close], "panel keys")
     expect([key("c"), key("s"), key("p", command: true), key("\r", 36), key(" ", 49), key("c", command: true, other: true)],
            [nil, nil, nil, nil, nil, nil], "other keys, Return and Space do nothing")
+}
+
+// MARK: Waiting for the first movement
+
+do {
+    let displays = [DisplayGeometry(frame: r(0, 0, 1440, 900), pixel: 1),
+                    DisplayGeometry(frame: r(1440, 0, 1280, 800), pixel: 0.5)]
+    let start = CGPoint(x: 100, y: 100)
+    func waiting() -> SelectionState {
+        var state = SelectionState(displays: displays)
+        state.waitForMovement(from: start)
+        return state
+    }
+    var state = waiting()
+    expect([state.isWaitingForMovement, state.hasSomethingToClear], [true, false], "starts waiting, nothing to clear")
+    expect([state.pointerIs(at: start), state.pointerIs(at: start)], [false, false], "events without movement do not count")
+    expect(state.isWaitingForMovement, true, "still waiting")
+    expect(state.pointerIs(at: CGPoint(x: 101, y: 100)), true, "1 pixel at 1x")
+    expect([state.isWaitingForMovement, state.pointerIs(at: start)], [false, true], "and it stays left, also back at the start")
+    state = waiting()
+    expect(state.pointerIs(at: CGPoint(x: 100, y: 99.5)), true, "half a point at 2x")
+    state = waiting()
+    expect(state.pointerIs(at: CGPoint(x: 1500, y: 100)), true, "movement on another display")
+
+    state = waiting()
+    state.press(at: start, display: 0)
+    expect(state.isWaitingForMovement, false, "a press ends it")
+    state.release(at: start, window: r(50, 50, 200, 200))
+    expect(state.rect, r(50, 50, 200, 200), "click without movement picks the window")
+    state.clear()
+    expect([state.isWaitingForMovement, state.pointerIs(at: start)], [false, true], "clearing does not bring it back")
+    state = waiting()
+    state.press(at: start, display: 0)
+    state.drag(to: CGPoint(x: 200, y: 180))
+    expect([state.isWaitingForMovement, state.isDrawingNew], [false, true], "drag without movement first")
+    expect(state.rect, r(100, 100, 100, 80), "selects")
+    state = waiting()
+    state.select(displays[0].frame, display: 0)
+    expect(state.isWaitingForMovement, false, "F or R ends it")
 }
 
 // MARK: Thumbnail

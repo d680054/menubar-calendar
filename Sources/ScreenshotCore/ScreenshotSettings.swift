@@ -36,6 +36,21 @@ final class ScreenshotSettings {
         }
     }
 
+    /// None until the user records one.
+    var timedShortcut: Shortcut? {
+        get { defaults.data(forKey: "screenshot.timedShortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "screenshot.timedShortcut") }
+    }
+
+    /// The delay of the timed screenshot's shortcut, in seconds.
+    var timedDelay: Int {
+        get {
+            let stored = defaults.integer(forKey: "screenshot.timedDelay")
+            return TimedCapture.delays.contains(stored) ? stored : TimedCapture.defaultDelay
+        }
+        set { defaults.set(newValue, forKey: "screenshot.timedDelay") }
+    }
+
     var format: ImageFormat {
         get { defaults.string(forKey: formatKey).flatMap(ImageFormat.init) ?? .jpg }
         set { defaults.set(newValue.rawValue, forKey: formatKey) }
@@ -52,6 +67,11 @@ final class ScreenshotSettings {
     var markColor: MarkColor {
         get { defaults.string(forKey: "screenshot.markColor").flatMap(MarkColor.init) ?? .red }
         set { defaults.set(newValue.rawValue, forKey: "screenshot.markColor") }
+    }
+
+    var coverColor: MarkColor {
+        get { defaults.string(forKey: "screenshot.coverColor").flatMap(MarkColor.init) ?? .black }
+        set { defaults.set(newValue.rawValue, forKey: "screenshot.coverColor") }
     }
 
     /// Each tool remembers its own size.
@@ -101,11 +121,6 @@ final class ScreenshotSettings {
     var haptics: Bool {
         get { flag("haptics", true) }
         set { setFlag("haptics", newValue) }
-    }
-
-    var fileNameTemplate: String {
-        get { defaults.string(forKey: "screenshot.fileNameRule") ?? FileNameRule.defaultTemplate }
-        set { defaults.set(newValue, forKey: "screenshot.fileNameRule") }
     }
 
     var finishOptions: FinishOptions {

@@ -168,6 +168,18 @@ enum AnnotationRenderer {
         switch mark.shape {
         case .pixelate, .highlight:
             break // Drawn in their own layers.
+        case .cover(let rect):
+            // Grown to whole pixels of the context, so no edge pixel is only
+            // partly covered, and without antialiasing.
+            let pixels = context.convertToDeviceSpace(rect)
+            context.setShouldAntialias(false)
+            context.setBlendMode(.normal)
+            context.setAlpha(1)
+            let e: CGFloat = 0.001
+            let left = (pixels.minX + e).rounded(.down), bottom = (pixels.minY + e).rounded(.down)
+            let whole = CGRect(x: left, y: bottom, width: (pixels.maxX - e).rounded(.up) - left,
+                               height: (pixels.maxY - e).rounded(.up) - bottom)
+            context.fill(context.convertToUserSpace(whole))
         case .number(let center):
             drawNumber(number ?? 1, at: center, diameter: width, color: mark.style.color, in: context)
         case .rectangle(let rect):

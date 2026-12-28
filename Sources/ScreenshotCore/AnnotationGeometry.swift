@@ -30,7 +30,7 @@ enum AnnotationGeometry {
     /// The shape's own frame, without stroke width.
     static func frame(_ mark: Annotation) -> CGRect {
         switch mark.shape {
-        case .rectangle(let r), .ellipse(let r), .pixelate(let r), .highlight(let r): return r
+        case .rectangle(let r), .ellipse(let r), .pixelate(let r), .cover(let r), .highlight(let r): return r
         case .number(let c):
             let d = mark.style.size
             return CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)
@@ -48,7 +48,7 @@ enum AnnotationGeometry {
         if case .arrow = mark.shape { reach = arrowHeadLength(size: mark.style.size, length: .infinity) }
         if case .text = mark.shape { reach = mark.style.size / 4 }
         // Their size is not a stroke width.
-        if [.pixelate, .highlight, .number].contains(mark.tool) { reach = 2 }
+        if [.pixelate, .cover, .highlight, .number].contains(mark.tool) { reach = 2 }
         return frame(mark).insetBy(dx: -reach, dy: -reach)
     }
 
@@ -101,7 +101,7 @@ enum AnnotationGeometry {
             return distance(p, polyline: corners(r)) <= reach
         case .highlight(let r):
             return distance(p, polyline: corners(r)) <= tolerance
-        case .pixelate(let r):
+        case .pixelate(let r), .cover(let r):
             return r.insetBy(dx: -1, dy: -1).contains(p)
         case .number(let c):
             return hypot(p.x - c.x, p.y - c.y) <= mark.style.size / 2 + 2
@@ -152,7 +152,7 @@ enum AnnotationGeometry {
 
     /// An area mark too thin to mean anything.
     static func isDegenerate(_ mark: Annotation) -> Bool {
-        guard mark.tool == .pixelate || mark.tool == .highlight else { return false }
+        guard mark.tool == .pixelate || mark.tool == .cover || mark.tool == .highlight else { return false }
         let rect = frame(mark)
         return min(rect.width, rect.height) < smallestDrag
     }
@@ -196,6 +196,7 @@ enum AnnotationGeometry {
         case .freehand(let points): result.shape = .freehand(points.map(shift))
         case .text(let origin, let string): result.shape = .text(origin: shift(origin), string: string)
         case .pixelate(let r): result.shape = .pixelate(r.offsetBy(dx: d.dx, dy: d.dy))
+        case .cover(let r): result.shape = .cover(r.offsetBy(dx: d.dx, dy: d.dy))
         case .highlight(let r): result.shape = .highlight(r.offsetBy(dx: d.dx, dy: d.dy))
         case .number(let c): result.shape = .number(shift(c))
         }
@@ -224,6 +225,7 @@ enum AnnotationGeometry {
             case .rectangle: result.shape = .rectangle(new)
             case .ellipse: result.shape = .ellipse(new)
             case .pixelate: result.shape = .pixelate(new)
+            case .cover: result.shape = .cover(new)
             case .highlight: result.shape = .highlight(new)
             case .freehand(let points):
                 // Scale the stroke into the new box, mirroring when flipped.
@@ -261,7 +263,7 @@ enum AnnotationGeometry {
                               y: min(max(p.y, bounds.minY), bounds.maxY))
         guard constrain else { return clamped }
         switch tool {
-        case .rectangle, .ellipse, .pixelate, .highlight:
+        case .rectangle, .ellipse, .pixelate, .cover, .highlight:
             let sx: CGFloat = clamped.x < a.x ? -1 : 1, sy: CGFloat = clamped.y < a.y ? -1 : 1
             let side = min(max(abs(clamped.x - a.x), abs(clamped.y - a.y)),
                            sx > 0 ? bounds.maxX - a.x : a.x - bounds.minX,

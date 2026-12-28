@@ -433,6 +433,7 @@ final class SelectionView: NSView {
             case "7": session.choose(.text)
             case "8": session.choose(.number)
             case "9": session.choose(.highlight)
+            case "0": session.choose(.cover)
             case "t": session.pin()
             case "o": session.recognizeText()
             case "p": session.openInPreview()

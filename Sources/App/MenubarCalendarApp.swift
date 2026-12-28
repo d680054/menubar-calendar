@@ -119,6 +119,8 @@ final class GlassContainerView: NSView {
 class AppDelegate: NSObject, NSApplicationDelegate {
     let manager = CalendarManager()
     private var statusItem: NSStatusItem!
+    /// The right-click menu while it is open.
+    private var statusMenu: NSMenu?
     private var panel: CalendarPanel?
     private var panelHost: NSHostingView<AnyView>?
     private var outsideClickMonitor: Any?
@@ -222,7 +224,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         // Global screenshot shortcut (macOS 14+).
-        ScreenshotController.shared.onCaptured = { [weak self] in self?.closePanel() }
+        ScreenshotController.shared.onCaptured = { [weak self] in
+            self?.closePanel()
+            // A timed screenshot has it in the picture; the overlay needs the clicks.
+            self?.statusMenu?.cancelTracking()
+        }
         ScreenshotController.shared.start()
 
         // Fetch at launch only when the cache is stale (weekly cadence).
@@ -426,6 +432,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                                         action: #selector(menuScreenshot), keyEquivalent: "")
             screenshot.target = self
             menu.addItem(screenshot)
+
+            let timed = NSMenuItem(title: screenshotText("定时截图", "Timed Screenshot"), action: nil, keyEquivalent: "")
+            let delays = NSMenu()
+            for seconds in TimedCapture.delays {
+                let item = NSMenuItem(title: screenshotText("\(seconds) 秒", "\(seconds) Seconds"),
+                                      action: #selector(menuTimed(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = seconds
+                delays.addItem(item)
+            }
+            timed.submenu = delays
+            menu.addItem(timed)
+
+            if MainActor.assumeIsolated({ ScreenshotController.shared.isCountingDown }) {
+                let cancel = NSMenuItem(title: screenshotText("取消定时截图", "Cancel Timed Screenshot"),
+                                        action: #selector(menuCancelTimed), keyEquivalent: "")
+                cancel.target = self
+                menu.addItem(cancel)
+            }
         }
 
         // Menus are built on the main thread.
@@ -447,7 +472,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(quit)
 
         if let button = statusItem.button {
+            statusMenu = menu
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+            statusMenu = nil
         }
     }
 
@@ -455,6 +482,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuOpenSettings() { handleOpenSettingsWindow(Notification(name: .openSettingsWindow)) }
     @objc private func menuQuit() { NSApp.terminate(nil) }
     @objc private func menuClosePins() { MainActor.assumeIsolated { PinController.shared.closeAll() } }
+    @objc private func menuTimed(_ sender: NSMenuItem) {
+        MainActor.assumeIsolated { ScreenshotController.shared.startTimed(seconds: sender.tag) }
+    }
+    @objc private func menuCancelTimed() { MainActor.assumeIsolated { ScreenshotController.shared.cancelTimed() } }
     @objc private func menuScreenshot() {
         // Let the menu finish fading out so it is not in the picture.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {

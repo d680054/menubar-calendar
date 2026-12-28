@@ -168,6 +168,11 @@ struct SelectionState {
     private(set) var ratio: CGFloat?
     /// Handle under the pointer during a resize (changes when flipped).
     private(set) var activeHandle: Handle?
+    /// Set while the screen is only dimmed: where the pointer was when the
+    /// overlays appeared. Nothing under it is picked out until it moves.
+    private(set) var waitingFrom: CGPoint?
+
+    var isWaitingForMovement: Bool { waitingFrom != nil }
 
     init(displays: [DisplayGeometry]) { self.displays = displays }
 
@@ -179,7 +184,21 @@ struct SelectionState {
     /// Whether a click or drag is in progress or a selection exists.
     var hasSomethingToClear: Bool { rect != nil || mode != .idle }
 
+    mutating func waitForMovement(from p: CGPoint) { waitingFrom = p }
+
+    /// `p` is where the pointer really is: a window appearing under a still
+    /// pointer sends events too. False while it has not moved.
+    mutating func pointerIs(at p: CGPoint) -> Bool {
+        if p == waitingFrom { return false }
+        waitingFrom = nil
+        return true
+    }
+
+    /// A button press ends the wait wherever the pointer is.
+    mutating func stopWaiting() { waitingFrom = nil }
+
     mutating func press(at p: CGPoint, display index: Int) {
+        waitingFrom = nil
         if let rect, index == display {
             switch SelectionMath.hit(p, rect: rect) {
             case .handle(let handle):
@@ -243,6 +262,7 @@ struct SelectionState {
         let screen = displays[index]
         let clipped = screen.snap(new).intersection(screen.frame)
         guard !clipped.isEmpty else { return }
+        waitingFrom = nil
         rect = clipped
         display = index
         ratio = nil

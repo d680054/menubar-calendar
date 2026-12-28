@@ -8,11 +8,13 @@ import AppKit
 
 struct ShortcutRecorder: NSViewRepresentable {
     var title: String
+    var record: @MainActor (Shortcut) -> Void
 
     func makeNSView(context: Context) -> RecorderButton { RecorderButton() }
 
     func updateNSView(_ button: RecorderButton, context: Context) {
         button.idleTitle = title
+        button.onRecord = record
     }
 
     static func dismantleNSView(_ button: RecorderButton, coordinator: ()) {
@@ -22,6 +24,7 @@ struct ShortcutRecorder: NSViewRepresentable {
 
 final class RecorderButton: NSButton {
     var idleTitle = "" { didSet { if monitor == nil { title = idleTitle } } }
+    var onRecord: (@MainActor (Shortcut) -> Void)?
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
 
@@ -71,7 +74,7 @@ final class RecorderButton: NSButton {
         }
         removeListeners()
         title = shortcut.displayString
-        MainActor.assumeIsolated { ScreenshotController.shared.setShortcut(shortcut) }
+        MainActor.assumeIsolated { onRecord?(shortcut) }
     }
 
     func stopRecording() {
