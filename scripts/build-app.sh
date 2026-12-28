@@ -31,6 +31,7 @@ mkdir -p "$BUILD_DIR/app"
 echo "Compiling Swift sources..."
 swiftc \
     -parse-as-library \
+    -O \
     -module-cache-path "$PROJECT_DIR/.build/mc26" \
     -sdk "$SDK_PATH" \
     -target arm64-apple-macos13.0 \

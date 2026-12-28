@@ -30,7 +30,28 @@ final class CaptureSession {
         var string: String
     }
 
+    /// The chosen windows of a selection that was picked, not dragged.
+    struct WindowSelection {
+        var windows: [WindowInfo]
+        var display: Int
+        var rect: CGRect
+        var shadow: Bool
+        /// Their image, replacing the frozen pixels. Nil while being captured
+        /// and when a single window's capture failed.
+        var base: FrozenImage?
+        /// The base is a real window capture, not frozen pixels.
+        var captured = false
+        var pending = false
+    }
+
     var onFinish: ((Outcome) -> Void)?
+    /// A tap on the trackpad (edges and newly highlighted windows).
+    var onHaptic: (() -> Void)?
+    /// Captures windows alone; the callback gets nil on failure.
+    var captureWindows: (([WindowInfo], CGFloat, @escaping ([CGImage]?) -> Void) -> Void)?
+    /// A slower capture is given up and the frozen pixels are kept.
+    var captureTimeout: TimeInterval = 1
+    var options = FinishOptions()
     /// Where C puts the colour (replaced in tests).
     var pasteboard = NSPasteboard.general
 
@@ -58,6 +79,12 @@ final class CaptureSession {
     private(set) var views: [SelectionView] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var finished = false
+    private(set) var windowSelection: WindowSelection?
+    private var windowGeneration = 0
+    /// Copy or Save pressed while the windows were still being captured.
+    private var waiting: (action: Action, option: Bool)?
+    private var pressPoint = CGPoint.zero
+    private var touchedEdges: Set<Int> = []
 
     init(displays: [DisplayCapture], windows: [WindowInfo], primaryHeight: CGFloat,
          lastRegion: LastRegion? = nil, drawing: DrawingState = DrawingState()) {
@@ -127,13 +154,18 @@ final class CaptureSession {
 
     func pointerMoved(to point: CGPoint, display: Int) {
         track(point, display)
-        hover = state.rect == nil && state.mode == .idle
+        let new = state.rect == nil && state.mode == .idle
             ? windowRect(at: point, display: display).map { ($0, display) } : nil
+        // Only when it changes, so resting on a window taps once.
+        if let new, new.0 != hover?.rect { onHaptic?() }
+        hover = new
         redraw()
     }
 
     func mouseDown(at point: CGPoint, display: Int, clicks: Int = 1, shift: Bool = false) {
+        guard waiting == nil else { return }
         self.shift = shift
+        pressPoint = point
         // A click elsewhere only finishes the text.
         if editing != nil {
             finishEditing()
@@ -143,6 +175,10 @@ final class CaptureSession {
         }
         focus(display: display)
         track(point, display)
+        if shift, toggleWindow(at: point, display: display) {
+            redraw()
+            return
+        }
         if !drawingMouseDown(at: point, display: display, clicks: clicks) {
             state.press(at: point, display: display)
         }
@@ -192,6 +228,7 @@ final class CaptureSession {
     }
 
     func mouseDragged(to point: CGPoint, shift: Bool = false) {
+        guard waiting == nil else { return }
         self.shift = shift
         guard let display = pointer?.display, editing == nil else { return }
         track(point, display)
@@ -204,18 +241,137 @@ final class CaptureSession {
         redraw()
     }
 
-    func mouseUp(at point: CGPoint, shift: Bool = false) {
+    func mouseUp(at point: CGPoint, shift: Bool = false, option: Bool = false) {
+        guard waiting == nil else { return }
         self.shift = shift
         guard let display = pointer?.display, editing == nil else { return }
         track(point, display)
         if drawing.gesture != nil {
             drawing.endGesture(at: local(point), constrain: shift, bounds: selectionLocal)
         } else {
+            var pressed = false, stayed = false
+            if case .pressed = state.mode { pressed = true }
+            if state.isMoving { stayed = hypot(point.x - pressPoint.x, point.y - pressPoint.y)
+                < SelectionState.dragThreshold }
             state.release(at: point, window: windowRect(at: point, display: display))
             if state.rect != nil { hover = nil }
             adoptDisplay()
+            // A click on a window picks it; in a group it starts over with one.
+            let restart = stayed && !shift && (windowSelection?.windows.count ?? 0) > 1
+            if pressed || restart, let info = windowInfo(at: point, display: display) {
+                choose(windows: [info], display: display, shadow: options.windowShadow != option)
+            }
         }
         redraw()
+    }
+
+    // MARK: Windows
+
+    private func windowInfo(at point: CGPoint, display: Int) -> WindowInfo? {
+        guard windowRect(at: point, display: display) != nil else { return nil }
+        return WindowPicking.info(at: SelectionGeometry.flipped(point, primaryHeight: primaryHeight),
+                                  in: windows)
+    }
+
+    /// Shift+click adds or removes a window on the selection's display.
+    private func toggleWindow(at point: CGPoint, display: Int) -> Bool {
+        guard drawing.tool == .select, let current = windowSelection, current.display == display,
+              let info = windowInfo(at: point, display: display) else { return false }
+        var chosen = current.windows
+        if let index = chosen.firstIndex(where: { $0.id == info.id }) { chosen.remove(at: index) }
+        else { chosen.append(info) }
+        if chosen.isEmpty {
+            dropWindows()
+            state.clear()
+        } else {
+            choose(windows: chosen, display: display, shadow: current.shadow)
+        }
+        return true
+    }
+
+    /// The part of a window on its display, in global AppKit points.
+    func visibleRect(of window: WindowInfo, display: Int) -> CGRect {
+        SelectionGeometry.flipped(window.frame, primaryHeight: primaryHeight)
+            .intersection(displays[display].frame)
+    }
+
+    private func choose(windows chosen: [WindowInfo], display: Int, shadow: Bool) {
+        // Front to back, as they are on screen.
+        let ordered = windows.filter { window in chosen.contains { $0.id == window.id } }
+        let union = ordered.reduce(CGRect.null) { $0.union(visibleRect(of: $1, display: display)) }
+        guard !union.isNull else { return }
+        state.select(union, display: display)
+        adoptDisplay()
+        guard let rect = state.rect else { return }
+        windowGeneration += 1
+        let generation = windowGeneration
+        windowSelection = WindowSelection(windows: ordered, display: display, rect: rect, shadow: shadow)
+        guard let captureWindows else { return }
+        windowSelection?.pending = true
+        captureWindows(ordered, frozen[display].scale) { [weak self] images in
+            self?.windowsArrived(images, generation: generation)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + captureTimeout) { [weak self] in
+            MainActor.assumeIsolated { self?.windowsArrived(nil, generation: generation) }
+        }
+    }
+
+    /// The first answer for the current selection wins: images or give up.
+    private func windowsArrived(_ images: [CGImage]?, generation: Int) {
+        guard !finished, generation == windowGeneration, var selection = windowSelection,
+              selection.pending else { return }
+        selection.pending = false
+        if let images, images.count == selection.windows.count,
+           let base = makeBase(selection, images: images) {
+            selection.base = base
+            selection.captured = true
+        } else if selection.windows.count > 1 {
+            // Still only the chosen windows, cut from the frozen screen.
+            selection.base = makeBase(selection, images: nil)
+        }
+        windowSelection = selection
+        redraw()
+        if let waiting {
+            self.waiting = nil
+            complete(waiting.action, option: waiting.option)
+        }
+    }
+
+    /// Nil images: use the frozen pixels inside each window's rectangle.
+    private func makeBase(_ selection: WindowSelection, images: [CGImage]?) -> FrozenImage? {
+        let display = displays[selection.display], screen = frozen[selection.display]
+        let width = display.image.width, height = display.image.height
+        let origin = SelectionGeometry.flipped(display.frame, primaryHeight: primaryHeight).origin
+        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
+        var placed: [(image: CGImage, pixels: CGRect)] = []
+        for (index, window) in selection.windows.enumerated() {
+            let pixels = CGRect(x: ((window.frame.minX - origin.x) * screen.scale).rounded(),
+                                y: ((window.frame.minY - origin.y) * screen.scale).rounded(),
+                                width: (window.frame.width * screen.scale).rounded(),
+                                height: (window.frame.height * screen.scale).rounded())
+            if let images { placed.append((images[index], pixels)) }
+            else {
+                let visible = pixels.intersection(canvas)
+                guard !visible.isEmpty, let part = display.image.cropping(to: visible) else { continue }
+                placed.append((part, visible))
+            }
+        }
+        guard let image = Finishing.composite(placed, width: width, height: height,
+                                              space: FrozenImage.colorSpace(of: display.image)) else { return nil }
+        return FrozenImage(image: image, scale: screen.scale, shapes: placed.map(\.pixels))
+    }
+
+    private func dropWindows() {
+        windowGeneration += 1
+        windowSelection = nil
+    }
+
+    /// What the selection's display shows and exports.
+    func baseImage(display: Int) -> FrozenImage {
+        if let selection = windowSelection, selection.display == display, let base = selection.base {
+            return base
+        }
+        return frozen[display]
     }
 
     /// Pressing or releasing Shift re-constrains a drag in progress.
@@ -255,6 +411,7 @@ final class CaptureSession {
     /// Right-click and Esc step back once: text, drag, mark, tool. After
     /// that Esc leaves; right-click drops the selection unless there are marks.
     func secondaryClick(at point: CGPoint, display: Int) {
+        guard waiting == nil else { return }
         if stepBack() { return }
         if drawing.hasMarks { return }
         if state.hasSomethingToClear {
@@ -266,7 +423,7 @@ final class CaptureSession {
     }
 
     func escape() {
-        if !stepBack() { cancel() }
+        if waiting != nil || !stepBack() { cancel() }
     }
 
     private func stepBack() -> Bool {
@@ -282,13 +439,14 @@ final class CaptureSession {
     // MARK: Keys
 
     func nudge(dx: CGFloat, dy: CGFloat, repeating: Bool = false) {
+        guard waiting == nil else { return }
         if drawing.selectedID != nil { drawing.nudge(CGVector(dx: dx, dy: dy), repeating: repeating) }
         else { state.nudge(CGVector(dx: dx, dy: dy)) }
         redraw()
     }
 
     func selectFullDisplay() {
-        guard let pointer, !state.isDragging, !drawing.hasMarks else { return }
+        guard waiting == nil, let pointer, !state.isDragging, !drawing.hasMarks else { return }
         state.select(displays[pointer.display].frame, display: pointer.display)
         hover = nil
         adoptDisplay()
@@ -297,7 +455,7 @@ final class CaptureSession {
 
     /// Does nothing if that display is no longer connected.
     func selectLastRegion() {
-        guard !state.isDragging, !drawing.hasMarks, let lastRegion,
+        guard waiting == nil, !state.isDragging, !drawing.hasMarks, let lastRegion,
               let index = displays.firstIndex(where: { $0.uuid == lastRegion.displayUUID }) else { return }
         state.select(lastRegion.rect(in: displays[index].frame), display: index)
         hover = nil
@@ -313,6 +471,7 @@ final class CaptureSession {
     // MARK: Drawing commands
 
     func choose(_ tool: MarkTool) {
+        guard waiting == nil else { return }
         guard state.rect != nil, !state.isDragging else { return }
         finishEditing()
         adoptDisplay()
@@ -321,30 +480,33 @@ final class CaptureSession {
     }
 
     func setColor(_ color: MarkColor) {
+        guard waiting == nil else { return }
         if editing != nil { editing?.style.color = color; drawing.color = color }
         else { drawing.setColor(color) }
         redraw()
     }
 
     func setSize(_ size: CGFloat, finished: Bool) {
+        guard waiting == nil else { return }
         if editing != nil { editing?.style.size = size; drawing.sizes[.text] = size }
         else { drawing.setSize(size, finished: finished) }
         redraw()
     }
 
     func deleteSelected() {
+        guard waiting == nil else { return }
         drawing.deleteSelected()
         redraw()
     }
 
     func undo() {
-        guard editing == nil else { return }
+        guard waiting == nil, editing == nil else { return }
         drawing.undo()
         redraw()
     }
 
     func redo() {
-        guard editing == nil else { return }
+        guard waiting == nil, editing == nil else { return }
         drawing.redo()
         redraw()
     }
@@ -383,7 +545,7 @@ final class CaptureSession {
     /// Copies the colour the magnifier shows. Ignored while it is hidden.
     func copyColor() {
         guard let target = magnifierTarget,
-              let hex = PixelColor.hex(of: displays[target.display].image, x: target.x, y: target.y)
+              let hex = PixelColor.hex(of: baseImage(display: target.display).image, x: target.x, y: target.y)
         else { return }
         pasteboard.clearContents()
         pasteboard.setString(hex, forType: .string)
@@ -441,39 +603,81 @@ final class CaptureSession {
     }
 
     private func redraw() {
+        // Once moved or resized it is an ordinary area again.
+        if let selection = windowSelection,
+           state.rect != selection.rect || state.display != selection.display { dropWindows() }
+        noteEdges()
         // Clearing the selection drops the tool; its display is gone with it.
         if state.rect == nil, !drawing.hasMarks, drawing.tool != .select { drawing.choose(.select) }
         views.forEach { $0.refresh() }
     }
 
+    /// Taps when a dragged selection edge reaches the display's edge.
+    private func noteEdges() {
+        var edges: Set<Int> = []
+        if let rect = state.rect {
+            let frame = displays[state.display].frame
+            if rect.minX <= frame.minX { edges.insert(0) }
+            if rect.maxX >= frame.maxX { edges.insert(1) }
+            if rect.minY <= frame.minY { edges.insert(2) }
+            if rect.maxY >= frame.maxY { edges.insert(3) }
+        }
+        if state.isDragging, !edges.subtracting(touchedEdges).isEmpty { onHaptic?() }
+        touchedEdges = edges
+    }
+
     // MARK: Ending
 
     func cancel() { finish(.cancelled) }
-    func copy() { complete(.copy) }
-    func save() { complete(.save) }
+    /// `option`: Option was held, which flips the margin once.
+    func copy(option: Bool = false) { complete(.copy, option: option) }
+    func save(option: Bool = false) { complete(.save, option: option) }
 
-    private func complete(_ action: Action) {
+    private func complete(_ action: Action, option: Bool) {
         finishEditing()
         guard let rect = state.rect, !state.isDragging, drawing.gesture == nil else { return }
+        // Never a mix: the windows' image arrives, or is given up, first.
+        if windowSelection?.pending == true {
+            waiting = (action, option)
+            return
+        }
         let display = displays[state.display]
+        let source = baseImage(display: state.display)
+        let windowImage = windowSelection?.base != nil
         guard let crop = SelectionGeometry.pixelCrop(
                 rect, screenFrame: display.frame,
                 imageWidth: display.image.width, imageHeight: display.image.height),
-              var image = display.image.cropping(to: crop) else {
+              var image = source.image.cropping(to: crop) else {
             finish(.failed(CaptureError.cropFailed))
             return
         }
         let scale = SelectionGeometry.pixelScale(imageWidth: display.image.width,
                                                  screenWidth: display.frame.width)
+        let shape = image
         // Without marks the captured pixels are passed on untouched.
         if drawing.hasMarks {
             guard let marked = AnnotationRenderer.export(
                     cropped: image, crop: crop, imageHeight: display.image.height,
-                    scale: scale, marks: drawing.marks, frozen: frozen[state.display]) else {
+                    scale: scale, marks: drawing.marks, frozen: source) else {
                 finish(.failed(CaptureError.cropFailed))
                 return
             }
             image = marked
+        }
+        // Windows get a shadow (one captured window only); areas get a margin.
+        var border: ShadowStyle?
+        if let selection = windowSelection {
+            if selection.captured, selection.windows.count == 1, selection.shadow { border = .window }
+        } else if options.margin != option {
+            border = .margin
+        }
+        if border != nil || (windowImage && !options.transparent) {
+            guard let composed = Finishing.compose(image, shape: shape, scale: scale, shadow: border,
+                                                   transparent: options.transparent) else {
+                finish(.failed(CaptureError.cropFailed))
+                return
+            }
+            image = composed
         }
         let shot = Screenshot(
             image: image,
@@ -487,6 +691,8 @@ final class CaptureSession {
     private func finish(_ outcome: Outcome) {
         guard !finished else { return }
         finished = true
+        windowGeneration += 1
+        waiting = nil
         observers.forEach { $0.0.removeObserver($0.1) }
         observers = []
         ScreenshotSettings.shared.markColor = drawing.color

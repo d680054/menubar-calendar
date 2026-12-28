@@ -17,6 +17,8 @@ final class SelectionView: NSView {
     private let chrome = PassiveView()
     private let markOutline = CAShapeLayer()
     private let markHandles = CAShapeLayer()
+    /// Outlines each window of a group.
+    private let windowOutlines = CAShapeLayer()
     private var editor: MarkTextView?
     private let popover = StylePopover()
     private let dim = CAShapeLayer()
@@ -54,7 +56,6 @@ final class SelectionView: NSView {
         backdrop.frame = bounds
         addSubview(backdrop)
         marks.frame = bounds
-        marks.frozen = session.frozen[display]
         addSubview(marks)
         // Outlines and handles sit above the marks.
         let chromeRoot = CALayer()
@@ -64,7 +65,10 @@ final class SelectionView: NSView {
         markHandles.fillColor = NSColor.white.cgColor
         markHandles.strokeColor = NSColor.controlAccentColor.cgColor
         markHandles.lineWidth = 1.5
-        for layer in [border, handles, markOutline, markHandles] { chromeRoot.addSublayer(layer) }
+        windowOutlines.fillColor = nil
+        windowOutlines.strokeColor = NSColor.controlAccentColor.cgColor
+        windowOutlines.lineWidth = 2
+        for layer in [windowOutlines, border, handles, markOutline, markHandles] { chromeRoot.addSublayer(layer) }
         chrome.layer = chromeRoot
         chrome.wantsLayer = true
         chrome.frame = bounds
@@ -77,8 +81,8 @@ final class SelectionView: NSView {
         popover.isHidden = true
         toolbar.isHidden = true
         toolbar.onCancel = { [weak session] in session?.cancel() }
-        toolbar.onSave = { [weak session] in session?.save() }
-        toolbar.onCopy = { [weak session] in session?.copy() }
+        toolbar.onSave = { [weak session] in session?.save(option: NSEvent.modifierFlags.contains(.option)) }
+        toolbar.onCopy = { [weak session] in session?.copy(option: NSEvent.modifierFlags.contains(.option)) }
         sizeLabel.isHidden = true
         sizeLabel.onToggleLock = { [weak session] in session?.toggleRatioLock() }
         magnifier.isHidden = true
@@ -117,6 +121,13 @@ final class SelectionView: NSView {
             }
         }
         handles.path = dots
+        let group = CGMutablePath()
+        if selected != nil, let windows = session.windowSelection, windows.windows.count > 1 {
+            for window in windows.windows {
+                group.addRect(local(session.visibleRect(of: window, display: display)))
+            }
+        }
+        windowOutlines.path = group
         CATransaction.commit()
 
         refreshMarks(selected: selected)
@@ -156,7 +167,10 @@ final class SelectionView: NSView {
         var visible = selected == nil ? [] : drawing.visibleMarks
         // The text being typed is shown by the editor instead.
         if let id = session.editing?.id { visible.removeAll { $0.id == id } }
-        marks.show(visible, clip: selected ?? .zero)
+        let windows = session.windowSelection
+        marks.show(visible, clip: selected ?? .zero, source: session.baseImage(display: display),
+                   windowed: selected != nil && windows?.base != nil,
+                   transparent: session.options.transparent)
 
         let outline = CGMutablePath(), dots = CGMutablePath()
         if selected != nil, session.editing == nil, let mark = drawing.selected {
@@ -214,6 +228,7 @@ final class SelectionView: NSView {
         // Position as the pointer sees it: points from the display's top-left.
         let shownPoint = CGPoint(x: target.anchor.x - screenFrame.minX,
                                  y: screenFrame.maxY - target.anchor.y)
+        magnifier.image = session.baseImage(display: display).image
         magnifier.update(x: target.x, y: target.y, position: shownPoint, copied: session.copiedColor)
         let at = CGPoint(x: pointer.point.x - screenFrame.minX, y: pointer.point.y - screenFrame.minY)
         magnifier.setFrameOrigin(SelectionGeometry.magnifierOrigin(
@@ -337,7 +352,8 @@ final class SelectionView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         let point = globalPoint(event)
-        session.mouseUp(at: point, shift: event.modifierFlags.contains(.shift))
+        session.mouseUp(at: point, shift: event.modifierFlags.contains(.shift),
+                        option: event.modifierFlags.contains(.option))
         setCursor(at: point)
     }
 
@@ -360,7 +376,8 @@ final class SelectionView: NSView {
         let repeating = event.isARepeat
         switch event.keyCode {
         case 53: session.escape()                    // Esc
-        case 36, 76, 49: session.copy()              // Return, Enter, Space
+        case 36, 76, 49:                             // Return, Enter, Space
+            session.copy(option: event.modifierFlags.contains(.option))
         case 51, 117: session.deleteSelected()       // Delete, forward delete
         case 123: session.nudge(dx: -step, dy: 0, repeating: repeating)
         case 124: session.nudge(dx: step, dy: 0, repeating: repeating)
@@ -390,8 +407,8 @@ final class SelectionView: NSView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        if modifiers == .command, key == "s" {
-            session.save()
+        if modifiers.subtracting(.option) == .command, key == "s" {
+            session.save(option: modifiers.contains(.option))
             return true
         }
         if session.editing != nil {

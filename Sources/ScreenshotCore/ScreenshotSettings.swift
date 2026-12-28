@@ -72,6 +72,47 @@ final class ScreenshotSettings {
         }
     }
 
+    private func flag(_ key: String, _ fallback: Bool) -> Bool {
+        defaults.object(forKey: "screenshot.\(key)") as? Bool ?? fallback
+    }
+
+    private func setFlag(_ key: String, _ value: Bool) { defaults.set(value, forKey: "screenshot.\(key)") }
+
+    var margin: Bool {
+        get { flag("margin", false) }
+        set { setFlag("margin", newValue) }
+    }
+    var windowShadow: Bool {
+        get { flag("windowShadow", true) }
+        set { setFlag("windowShadow", newValue) }
+    }
+    var transparentBackground: Bool {
+        get { flag("transparentBackground", true) }
+        set { setFlag("transparentBackground", newValue) }
+    }
+    var notifies: Bool {
+        get { flag("notify", true) }
+        set { setFlag("notify", newValue) }
+    }
+    var playsSound: Bool {
+        get { flag("sound", true) }
+        set { setFlag("sound", newValue) }
+    }
+    var haptics: Bool {
+        get { flag("haptics", true) }
+        set { setFlag("haptics", newValue) }
+    }
+
+    var fileNameTemplate: String {
+        get { defaults.string(forKey: "screenshot.fileNameRule") ?? FileNameRule.defaultTemplate }
+        set { defaults.set(newValue, forKey: "screenshot.fileNameRule") }
+    }
+
+    var finishOptions: FinishOptions {
+        FinishOptions(margin: margin, windowShadow: windowShadow,
+                      transparent: format == .png && transparentBackground)
+    }
+
     /// Nil means unspecified: Save asks each time.
     var saveFolder: URL? {
         get {

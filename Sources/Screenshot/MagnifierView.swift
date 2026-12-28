@@ -11,7 +11,10 @@ final class MagnifierView: NSView {
     private static let cell: CGFloat = 8
     private static let footer: CGFloat = 36
 
-    private let image: CGImage
+    /// Follows the selection's base image.
+    var image: CGImage {
+        didSet { if image !== oldValue { hex = "" } }
+    }
     private var x = 0, y = 0
     private var position = CGPoint.zero
     private var hex = ""

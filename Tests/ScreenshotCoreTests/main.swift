@@ -849,6 +849,173 @@ for tool in [MarkTool.pixelate, .highlight] {
 expect(DrawingState(sizes: [.pixelate: 2]).style(for: .pixelate).size, 8, "stored size clamped")
 expect(DrawingState().style(for: .pixelate).size, 12, "default block")
 
+// MARK: Phase 5
+
+let nameDate = Date(timeIntervalSince1970: 1_798_476_181) // 2026-12-28 16:43:01 UTC
+let utc = TimeZone(identifier: "UTC")!
+func named(_ template: String, scale: CGFloat = 1) -> String {
+    FileNameRule.baseName(for: nameDate, template: template, scale: scale, timeZone: utc)
+}
+expect(named(FileNameRule.defaultTemplate), "Screenshot_2026-12-28_16-43-01", "default name")
+expect(named("{year}{month}{day} {hour}.{minute}.{second} {weekday}{scale}", scale: 2),
+       "20261228 16.43.01 Mon@2x", "every tag")
+expect(named("a{scale}"), "a@1x", "1x tag")
+expect(named("../../.hidden/a:b*c?d\"e<f>g|h%i\\j\n"), "hiddenabcdefghij", "unsafe characters and leading dots")
+expect(named("  . .x "), "x", "leading dots and spaces")
+expect(named(""), "Screenshot_2026-12-28_16-43-01", "empty falls back")
+expect(named(" /.. "), "Screenshot_2026-12-28_16-43-01", "nothing left falls back")
+expect(named("{nope} 截图"), "{nope} 截图", "unknown tags and other scripts kept")
+expect(named(String(repeating: "长", count: 300)).utf8.count <= FileNameRule.maximumBytes, true, "length limited")
+
+let oldSuite = "mbc-tests-\(ProcessInfo.processInfo.processIdentifier)"
+let oldDefaults = UserDefaults(suiteName: oldSuite)!
+oldDefaults.set("jpg", forKey: "screenshot.format")
+let fresh = ScreenshotSettings(defaults: oldDefaults)
+expect([fresh.margin, fresh.windowShadow, fresh.transparentBackground, fresh.notifies, fresh.playsSound, fresh.haptics],
+       [false, true, true, true, true, true], "finishing defaults with older settings")
+expect(fresh.fileNameTemplate, FileNameRule.defaultTemplate, "default rule")
+expect(fresh.finishOptions.transparent, false, "jpg is never transparent")
+fresh.format = .png
+expect(fresh.finishOptions.transparent, true, "png follows the setting")
+fresh.transparentBackground = false
+expect(fresh.finishOptions.transparent, false, "setting off")
+oldDefaults.removePersistentDomain(forName: oldSuite)
+
+expect(WindowPicking.info(at: pt(5, 5), in: [WindowInfo(frame: r(0, 0, 50, 50), layer: 0, alpha: 1, id: 7)])?.id, 7,
+       "picked window keeps its id")
+
+/// A window-like image: noisy content, clear rounded corners, and translucent
+/// stripes whose alpha differs from the background's (as text in a vibrant window).
+func windowImage(_ w: Int, _ h: Int, radius: CGFloat) -> CGImage {
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: radius,
+                     cornerHeight: radius, transform: nil))
+    c.clip()
+    c.draw(noise(w, h, space: CGColorSpace.sRGB), in: CGRect(x: 0, y: 0, width: w, height: h))
+    c.setBlendMode(.destinationIn)
+    for x in stride(from: 0, to: w, by: 2) {
+        c.setFillColor(CGColor(gray: 0, alpha: x % 4 == 0 ? 0.6 : 0.9))
+        c.fill(CGRect(x: x, y: 0, width: 2, height: h))
+    }
+    return c.makeImage()!
+}
+
+for scale in [1, 2] {
+    let s = CGFloat(scale)
+    let displayW = 300 * scale, displayH = 200 * scale
+    let front = windowImage(100 * scale, 80 * scale, radius: 12 * s)
+    let back = solid(CGColorSpace.sRGB, 0, 0, 1)
+    let frontPixels = r(40 * s, 30 * s, 100 * s, 80 * s), backPixels = r(100 * s, 90 * s, 120 * s, 70 * s)
+    let composite = Finishing.composite([(front, frontPixels), (back, backPixels)], width: displayW,
+                                        height: displayH, space: CGColorSpace(name: CGColorSpace.sRGB)!)!
+    let raw = Raw(composite)
+    expect(raw[Int(10 * s), Int(10 * s)][3], 0, "\(scale)x outside the windows is clear")
+    expect(raw[Int(40 * s), Int(30 * s)][3], 0, "\(scale)x corner is clear")
+    expect(raw[Int(200 * s), Int(150 * s)], [0, 0, 255, 255], "\(scale)x back window placed from the top left")
+    expect(raw[Int(120 * s), Int(100 * s)] == [0, 0, 255, 255], false, "\(scale)x front window is on top")
+
+    // Pixelate the whole front window, then run the real export and finishing.
+    let base = FrozenImage(image: composite, scale: s, shapes: [frontPixels, backPixels])
+    let selection = r(40, 40, 180, 130) // points, bottom-left origin
+    let crop = G.pixelCrop(selection, screenFrame: r(0, 0, 300, 200), imageWidth: displayW, imageHeight: displayH)!
+    let cropped = composite.cropping(to: crop)!
+    let cover = mark(.pixelate(r(40, 90, 100, 80)), 1, MarkStyle(color: .red, size: 12))
+    let marked = AnnotationRenderer.export(cropped: cropped, crop: crop, imageHeight: displayH, scale: s,
+                                           marks: [cover], frozen: base)!
+    let out = Raw(marked)
+    var originals = Set<[Int]>()
+    for y in Int(30 * s)..<Int(110 * s) {
+        for x in Int(40 * s)..<Int(140 * s) where raw[x, y][3] > 0 { originals.insert(raw[x, y]) }
+    }
+    var leaked = 0, soft = 0
+    for y in 0..<Int(80 * s) {
+        for x in 0..<Int(100 * s) {
+            let p = out[x, y]
+            if originals.contains(p) { leaked += 1 }
+            // Away from the rounded corners everything is fully opaque.
+            let corner = min(CGFloat(x), 100 * s - CGFloat(x)) < 32 * s && min(CGFloat(y), 80 * s - CGFloat(y)) < 32 * s
+            if !corner && p[3] != 255 { soft += 1 }
+        }
+    }
+    expect(leaked, 0, "\(scale)x no original window pixel in the pixelated area")
+    expect(soft, 0, "\(scale)x translucent content cannot show through alpha")
+    // A block is one value: the alpha stripes are gone.
+    let b = 12 * scale, bx = (Int(40 * s) / b + 3) * b - Int(crop.minX), by = (Int(30 * s) / b + 3) * b - Int(crop.minY)
+    expect((0..<b).allSatisfy { dx in (0..<b).allSatisfy { dy in out[bx + dx, by + dy] == out[bx, by] } }, true,
+           "\(scale)x block is uniform")
+
+    // The same with opaque content, where an untouched pixel would match, and a
+    // control proving the check can fail.
+    let opaque = noise(100 * scale, 80 * scale, space: CGColorSpace.sRGB)
+    let whole = Finishing.composite([(opaque, frontPixels)], width: displayW, height: displayH,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!)!
+    let wholeRaw = Raw(whole)
+    var secret = Set<[Int]>()
+    for y in Int(30 * s)..<Int(110 * s) { for x in Int(40 * s)..<Int(140 * s) { secret.insert(wholeRaw[x, y]) } }
+    let windowArea = r(40, 90, 100, 80)
+    let windowCrop = G.pixelCrop(windowArea, screenFrame: r(0, 0, 300, 200), imageWidth: displayW,
+                                 imageHeight: displayH)!
+    let part = whole.cropping(to: windowCrop)!
+    func finished(_ marks: [Annotation], transparent: Bool) -> Int {
+        let base = FrozenImage(image: whole, scale: s, shapes: [frontPixels])
+        let content = marks.isEmpty ? part : AnnotationRenderer.export(
+            cropped: part, crop: windowCrop, imageHeight: displayH, scale: s, marks: marks, frozen: base)!
+        let f = Raw(Finishing.compose(content, shape: part, scale: s, shadow: .window, transparent: transparent)!)
+        var count = 0
+        for y in 0..<f.height { for x in 0..<f.width where secret.contains(f[x, y]) && f[x, y][0] != f[x, y][1] { count += 1 } }
+        return count
+    }
+    let hide = [mark(.pixelate(windowArea), 1, MarkStyle(color: .red, size: 12))]
+    for transparent in [true, false] {
+        expect(finished(hide, transparent: transparent), 0, "\(scale)x opaque window: nothing original survives")
+        expect(finished([], transparent: transparent) > 1000, true, "\(scale)x control: the check sees originals")
+    }
+
+    for transparent in [true, false] {
+        for style in [ShadowStyle.window, .margin] {
+            let final = Finishing.compose(marked, shape: cropped, scale: s, shadow: style, transparent: transparent)!
+            let f = Raw(final)
+            let left = Int(style.side) * scale, top = Int(style.top) * scale
+            expect([final.width, final.height],
+                   [marked.width + 2 * left, marked.height + Int(style.top + style.bottom) * scale],
+                   "\(scale)x canvas grows for the shadow")
+            var found = 0, shifted = 0
+            for y in 0..<f.height {
+                for x in 0..<f.width where originals.contains(f[x, y]) && f[x, y][0] != f[x, y][1] { found += 1 }
+            }
+            for y in 4..<Int(70 * s) {
+                for x in Int(34 * s)..<Int(60 * s) where f[x + left, y + top] != out[x, y] { shifted += 1 }
+            }
+            expect(found, 0, "\(scale)x no original pixel anywhere after finishing")
+            expect(shifted, 0, "\(scale)x content and marks stay aligned")
+            let edge = f[0, f.height / 2]
+            expect(edge[3] < 8 || !transparent, true, "\(scale)x shadow fades out before the edge (\(edge))")
+            if transparent {
+                let below = f[left + Int(50 * s), top + Int(80 * s) + Int(4 * s)]
+                expect(below[3] > 10 && below[0] == 0 && below[2] == 0, true, "\(scale)x black shadow under the window (\(below))")
+            } else {
+                var clear = 0
+                for y in 0..<f.height { for x in 0..<f.width where f[x, y][3] != 255 { clear += 1 } }
+                expect(clear, 0, "\(scale)x opaque output")
+                expect(edge, [255, 255, 255, 255], "\(scale)x white background")
+                let below = f[left + Int(50 * s), top + Int(80 * s) + Int(4 * s)]
+                expect(below[0] < 250 && below[0] == below[2], true, "\(scale)x grey shadow on white (\(below))")
+            }
+        }
+    }
+
+    // Gaps between windows: clear when transparent, white otherwise, even
+    // under a highlight's darkening.
+    let lit = AnnotationRenderer.export(cropped: cropped, crop: crop, imageHeight: displayH, scale: s,
+                                        marks: [mark(.highlight(r(60, 100, 30, 30)))], frozen: base)!
+    let gapX = Int(150 * s) - Int(crop.minX), gapY = Int(40 * s) - Int(crop.minY)
+    expect(Raw(lit)[gapX, gapY][3], 0, "\(scale)x darkening leaves clear areas clear")
+    let flat = Raw(Finishing.compose(lit, shape: cropped, scale: s, shadow: nil, transparent: false)!)
+    expect(flat[gapX, gapY], [255, 255, 255, 255], "\(scale)x gap is white without transparency")
+}
+
 // Display P3 captures stay P3
 let p3Screen = solid(CGColorSpace.displayP3, 0.5, 0.5, 0.5)
 let p3Out = AnnotationRenderer.export(cropped: p3Screen, crop: r(0, 0, 4, 4), imageHeight: 4, scale: 1, marks: [])!

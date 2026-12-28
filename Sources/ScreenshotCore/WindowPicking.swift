@@ -9,6 +9,8 @@ struct WindowInfo: Equatable {
     var frame: CGRect
     var layer: Int
     var alpha: Double
+    /// The window server's number, used to capture it alone.
+    var id: UInt32 = 0
 }
 
 enum WindowPicking {
@@ -25,10 +27,12 @@ enum WindowPicking {
 
     /// Frame of the frontmost pickable window at `point`, clipped to `display`.
     static func window(at point: CGPoint, in windows: [WindowInfo], display: CGRect) -> CGRect? {
-        for window in pickable(windows) where window.frame.contains(point) {
-            let clipped = window.frame.intersection(display)
-            return clipped.isEmpty ? nil : clipped
-        }
-        return nil
+        guard let clipped = info(at: point, in: windows)?.frame.intersection(display),
+              !clipped.isEmpty else { return nil }
+        return clipped
+    }
+
+    static func info(at point: CGPoint, in windows: [WindowInfo]) -> WindowInfo? {
+        pickable(windows).first { $0.frame.contains(point) }
     }
 }

@@ -38,8 +38,41 @@ enum CaptureService {
                   let frame = CGRect(dictionaryRepresentation: bounds),
                   let layer = entry[kCGWindowLayer as String] as? Int else { return nil }
             let alpha = entry[kCGWindowAlpha as String] as? Double ?? 1
-            return WindowInfo(frame: frame, layer: layer, alpha: alpha)
+            let id = (entry[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0
+            return WindowInfo(frame: frame, layer: layer, alpha: alpha, id: id)
         }
+    }
+
+    /// Each window alone, with its transparency and without its shadow, at
+    /// `scale` pixels per point. Nil if any is gone, resized or fails.
+    @available(macOS 14.0, *)
+    static func captureWindows(_ windows: [WindowInfo], scale: CGFloat) async -> [CGImage]? {
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(
+            true, onScreenWindowsOnly: true) else { return nil }
+        var images: [CGImage] = []
+        for info in windows {
+            guard let window = content.windows.first(where: { $0.windowID == info.id }),
+                  abs(window.frame.width - info.frame.width) < 1,
+                  abs(window.frame.height - info.frame.height) < 1 else { return nil }
+            let filter = SCContentFilter(desktopIndependentWindow: window)
+            let configuration = SCStreamConfiguration()
+            configuration.width = Int((info.frame.width * scale).rounded())
+            configuration.height = Int((info.frame.height * scale).rounded())
+            configuration.captureResolution = .best
+            configuration.showsCursor = false
+            // Without this a window on a lower-density display fills only part
+            // of the image.
+            configuration.scalesToFit = true
+            // The shadow is drawn by us: with it the content's place is unknown.
+            configuration.ignoreShadowsSingleWindow = true
+            configuration.ignoreGlobalClipSingleWindow = true
+            configuration.shouldBeOpaque = false
+            configuration.backgroundColor = .clear
+            guard let image = try? await SCScreenshotManager.captureImage(
+                contentFilter: filter, configuration: configuration) else { return nil }
+            images.append(image)
+        }
+        return images
     }
 
     /// Captures all screens concurrently. Any failure fails the whole capture.

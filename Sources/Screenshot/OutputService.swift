@@ -26,16 +26,16 @@ final class OutputService {
         return true
     }
 
-    /// `completion` gets false if nothing was written.
-    func save(_ shot: Screenshot, completion: @escaping (Bool) -> Void) {
+    /// `completion` gets the written file, or nil if nothing was written.
+    func save(_ shot: Screenshot, completion: @escaping (URL?) -> Void) {
         let settings = ScreenshotSettings.shared
         let format = settings.format
         guard let data = ImageExport.data(shot.image, format: format, scale: shot.scale) else {
             Self.showError(screenshotText("保存失败", "Save failed"), detail: format.rawValue)
-            completion(false)
+            completion(nil)
             return
         }
-        let name = FileNameRule.baseName(for: Date())
+        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: shot.scale)
 
         if let folder = settings.saveFolder {
             let url = FileNameRule.unusedURL(in: folder, baseName: name, ext: format.rawValue) {
@@ -43,7 +43,7 @@ final class OutputService {
             }
             do {
                 try data.write(to: url, options: .withoutOverwriting)
-                completion(true)
+                completion(url)
                 return
             } catch {
                 // Keep the image: report, then let the user pick another place.
@@ -55,7 +55,7 @@ final class OutputService {
     }
 
     private func ask(data: Data, fileName: String, format: ImageFormat,
-                     completion: @escaping (Bool) -> Void) {
+                     completion: @escaping (URL?) -> Void) {
         let previous = NSWorkspace.shared.frontmostApplication
         let panel = NSSavePanel()
         panel.nameFieldStringValue = fileName
@@ -67,11 +67,11 @@ final class OutputService {
         panel.begin { [weak self] response in
             MainActor.assumeIsolated {
                 self?.savePanel = nil
-                var saved = false
+                var saved: URL?
                 if response == .OK, let url = panel.url {
                     do {
                         try data.write(to: url, options: .atomic)
-                        saved = true
+                        saved = url
                     } catch {
                         Self.showError(screenshotText("保存失败", "Save failed"),
                                        detail: error.localizedDescription)

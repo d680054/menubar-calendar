@@ -1,6 +1,7 @@
 //
 //  AnnotationView.swift
-//  Shows the marks, redrawing only what changed.
+//  Shows the marks (and a picked window's own image), redrawing only what
+//  changed.
 //
 
 import AppKit
@@ -13,8 +14,11 @@ class PassiveView: NSView {
 final class AnnotationView: PassiveView {
     private var marks: [Annotation] = []
     private var clip = CGRect.zero
-    /// This display's captured image, for pixelated areas.
-    var frozen: FrozenImage?
+    /// This display's image: the frozen one, or the picked windows'.
+    private var source: FrozenImage?
+    /// `source` replaces the frozen screen inside the selection.
+    private var windowed = false
+    private var transparent = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -24,12 +28,18 @@ final class AnnotationView: PassiveView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func show(_ new: [Annotation], clip newClip: CGRect) {
-        guard new != marks || newClip != clip else { return }
+    func show(_ new: [Annotation], clip newClip: CGRect, source newSource: FrozenImage,
+              windowed newWindowed: Bool, transparent newTransparent: Bool) {
+        let replaced = source !== newSource || windowed != newWindowed || transparent != newTransparent
+        source = newSource
+        windowed = newWindowed
+        transparent = newTransparent
+        guard replaced || new != marks || newClip != clip else { return }
         var dirty = CGRect.null
-        if newClip != clip, !marks.isEmpty || !new.isEmpty {
+        if newClip != clip, windowed || !marks.isEmpty || !new.isEmpty {
             dirty = clip.union(newClip)
         }
+        if replaced { dirty = bounds }
         for mark in marks where !new.contains(mark) {
             dirty = dirty.union(AnnotationGeometry.paintedBounds(mark))
         }
@@ -53,10 +63,30 @@ final class AnnotationView: PassiveView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard !marks.isEmpty, let context = NSGraphicsContext.current?.cgContext else { return }
+        guard windowed || !marks.isEmpty,
+              let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.clip(to: clip)
-        AnnotationRenderer.draw(marks, in: context, area: clip, frozen: frozen, dirty: dirtyRect)
+        if windowed { drawBackground(context, dirtyRect.intersection(clip)) }
+        AnnotationRenderer.draw(marks, in: context, area: clip, frozen: source, dirty: dirtyRect,
+                                base: windowed)
         context.restoreGState()
+    }
+
+    /// What the export will have around the windows: white, or a checkerboard
+    /// standing for transparency.
+    private func drawBackground(_ context: CGContext, _ area: CGRect) {
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(area)
+        guard transparent, !area.isEmpty else { return }
+        let side: CGFloat = 8
+        context.setFillColor(CGColor(gray: 0.82, alpha: 1))
+        for row in Int(floor(area.minY / side))...Int(floor(area.maxY / side)) {
+            for column in Int(floor(area.minX / side))...Int(floor(area.maxX / side))
+            where (row + column) % 2 == 0 {
+                context.fill(CGRect(x: CGFloat(column) * side, y: CGFloat(row) * side,
+                                    width: side, height: side))
+            }
+        }
     }
 }

@@ -42,21 +42,35 @@ enum AnnotationRenderer {
     /// Draws in a fixed order: pixelated areas of the frozen image, highlight
     /// darkening over `area`, then the other marks. `dirty` skips marks that
     /// cannot touch it. False if a pixelated area could not be made from
-    /// `frozen`; it is filled black so nothing shows through.
+    /// `frozen`; it is filled black so nothing shows through. `onImage` says
+    /// the image is in this same layer, so darkening keeps its transparency.
+    /// `base` is drawn first, in a layer of its own, for window images.
     @discardableResult
     static func draw(_ marks: [Annotation], in context: CGContext, area: CGRect,
-                     frozen: FrozenImage?, dirty: CGRect? = nil) -> Bool {
+                     frozen: FrozenImage?, dirty: CGRect? = nil,
+                     onImage: Bool = false, base: Bool = false) -> Bool {
         // Numbers count every marker, including ones that are not redrawn.
         let numbers = AnnotationGeometry.numbers(marks)
         let shown = marks.filter { mark in
             dirty.map { AnnotationGeometry.paintedBounds(mark).intersects($0) } ?? true
         }
         var complete = true
+        if base, let frozen {
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            let pixels = frozen.pixelRect(area)
+            if !pixels.isNull, let part = frozen.image.cropping(to: pixels) {
+                context.saveGState()
+                context.interpolationQuality = .none
+                context.draw(part, in: frozen.pointRect(pixels))
+                context.restoreGState()
+            }
+        }
         for mark in shown {
             guard case .pixelate(let rect) = mark.shape else { continue }
             if !pixelate(rect, size: mark.style.size, frozen: frozen, in: context) { complete = false }
         }
-        darken(area, except: marks, frozen: frozen, in: context)
+        darken(area, except: marks, frozen: frozen, atop: base || onImage, in: context)
+        if base, frozen != nil { context.endTransparencyLayer() }
         for mark in shown where AnnotationGeometry.layer(mark) == 2 {
             draw(mark, number: numbers[mark.id], in: context)
         }
@@ -70,7 +84,8 @@ enum AnnotationRenderer {
         // Hard, fully opaque edges: nothing underneath may blend through.
         context.setShouldAntialias(false)
         context.interpolationQuality = .none
-        context.setBlendMode(.copy)
+        // Each block is opaque wherever the image is not clear, so the normal
+        // blend replaces the original completely.
         guard let frozen else {
             context.setFillColor(CGColor(gray: 0, alpha: 1))
             context.fill(rect)
@@ -90,7 +105,7 @@ enum AnnotationRenderer {
 
     /// One layer of 50% black over `area`, outside the union of the highlights.
     private static func darken(_ area: CGRect, except marks: [Annotation], frozen: FrozenImage?,
-                               in context: CGContext) {
+                               atop: Bool, in context: CGContext) {
         let holes = marks.compactMap { mark -> CGRect? in
             guard case .highlight(let rect) = mark.shape,
                   !AnnotationGeometry.isDegenerate(mark) else { return nil }
@@ -109,6 +124,8 @@ enum AnnotationRenderer {
             context.addRect(hole)
             context.clip(using: .evenOdd)
         }
+        // Transparent parts of a window capture stay transparent.
+        if atop { context.setBlendMode(.sourceAtop) }
         context.setFillColor(CGColor(gray: 0, alpha: 0.5))
         context.fill(area)
     }
@@ -218,7 +235,7 @@ enum AnnotationRenderer {
         let area = CGRect(x: crop.minX / scale, y: (CGFloat(imageHeight) - crop.maxY) / scale,
                           width: crop.width / scale, height: crop.height / scale)
         // Never hand out an image with a pixelated area missing.
-        guard draw(marks, in: context, area: area, frozen: frozen) else { return nil }
+        guard draw(marks, in: context, area: area, frozen: frozen, onImage: true) else { return nil }
         return context.makeImage()
     }
 }

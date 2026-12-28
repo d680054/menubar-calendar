@@ -11,15 +11,31 @@ final class FrozenImage {
     /// Pixelated copies kept at once (each is as large as the display).
     private static let cacheLimit = 4
 
+    /// How close to a window's corner its own transparency is believed.
+    private static let cornerReach: CGFloat = 32
+
     let image: CGImage
     /// Pixels per point.
     let scale: CGFloat
+    /// For a window composite: where the windows are, in pixels from the top left.
+    let shapes: [CGRect]
     private var source: [UInt8]?
     private var cache: [(block: Int, image: CGImage)] = []
 
-    init(image: CGImage, scale: CGFloat) {
+    init(image: CGImage, scale: CGFloat, shapes: [CGRect] = []) {
         self.image = image
         self.scale = scale
+        self.shapes = shapes
+    }
+
+    /// Whether a clear pixel is inside a window (and so must be covered) rather
+    /// than outside it or in a rounded corner.
+    private func isFilled(_ x: Int, _ y: Int) -> Bool {
+        let px = CGFloat(x) + 0.5, py = CGFloat(y) + 0.5, reach = Self.cornerReach * scale
+        return shapes.contains { r in
+            r.contains(CGPoint(x: px, y: py))
+                && !(min(px - r.minX, r.maxX - px) < reach && min(py - r.minY, r.maxY - py) < reach)
+        }
     }
 
     static func colorSpace(of image: CGImage) -> CGColorSpace {
@@ -84,29 +100,36 @@ final class FrozenImage {
             source.withUnsafeBufferPointer { input in
                 for (y0, y1) in zip(rows, rows.dropFirst()) {
                     for (x0, x1) in zip(columns, columns.dropFirst()) {
-                        var red = 0, green = 0, blue = 0
+                        var red = 0, green = 0, blue = 0, alpha = 0
                         for y in y0..<y1 {
                             var i = y * rowBytes + x0 * 4
                             for _ in x0..<x1 {
                                 red += Int(input[i])
                                 green += Int(input[i + 1])
                                 blue += Int(input[i + 2])
+                                alpha += Int(input[i + 3])
                                 i += 4
                             }
                         }
-                        let count = (x1 - x0) * (y1 - y0), half = count / 2
-                        var i = y0 * rowBytes + x0 * 4
-                        for _ in x0..<x1 {
-                            out[i] = UInt8((red + half) / count)
-                            out[i + 1] = UInt8((green + half) / count)
-                            out[i + 2] = UInt8((blue + half) / count)
-                            out[i + 3] = 255
-                            i += 4
+                        // Nothing there at all: it stays clear.
+                        guard alpha > 0 else { continue }
+                        // The colour of what is there, fully opaque. Alpha is
+                        // never copied from a pixel: it could carry the content.
+                        func mean(_ sum: Int) -> UInt8 { UInt8(min(255, (sum * 255 + alpha / 2) / alpha)) }
+                        let r = mean(red), g = mean(green), b = mean(blue)
+                        let solid = alpha == (x1 - x0) * (y1 - y0) * 255
+                        for y in y0..<y1 {
+                            var i = y * rowBytes + x0 * 4
+                            for x in x0..<x1 {
+                                if solid || input[i + 3] > 0 || isFilled(x, y) {
+                                    out[i] = r
+                                    out[i + 1] = g
+                                    out[i + 2] = b
+                                    out[i + 3] = 255
+                                }
+                                i += 4
+                            }
                         }
-                    }
-                    let first = y0 * rowBytes
-                    for y in (y0 + 1)..<y1 {
-                        (out.baseAddress! + y * rowBytes).update(from: out.baseAddress! + first, count: rowBytes)
                     }
                 }
             }

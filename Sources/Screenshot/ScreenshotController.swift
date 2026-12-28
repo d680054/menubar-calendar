@@ -44,6 +44,7 @@ final class ScreenshotController: ObservableObject {
 
     func start() {
         guard Self.isSupported else { return }
+        CaptureNotifier.shared.start()
         hotKey.onPress = { [weak self] in
             MainActor.assumeIsolated { self?.capture() }
         }
@@ -139,6 +140,13 @@ final class ScreenshotController: ObservableObject {
                                      lastRegion: ScreenshotSettings.shared.lastRegion,
                                      drawing: DrawingState(color: ScreenshotSettings.shared.markColor,
                                                            sizes: ScreenshotSettings.shared.markSizes))
+        session.options = ScreenshotSettings.shared.finishOptions
+        session.onHaptic = { if ScreenshotSettings.shared.haptics { Feedback.tap() } }
+        if #available(macOS 14.0, *) {
+            session.captureWindows = { windows, scale, done in
+                Task { @MainActor in done(await CaptureService.captureWindows(windows, scale: scale)) }
+            }
+        }
         session.onFinish = { [weak self] outcome in self?.finished(outcome) }
         self.session = session
         session.present()
@@ -151,16 +159,34 @@ final class ScreenshotController: ObservableObject {
         case .cancelled:
             busy = false
         case .copy(let shot):
-            if output.copy(shot) { remember(shot) }
+            if output.copy(shot) {
+                remember(shot)
+                completed(file: nil)
+            }
             busy = false
         case .save(let shot):
             output.save(shot) { [weak self] saved in
-                if saved { self?.remember(shot) }
+                if let saved {
+                    self?.remember(shot)
+                    self?.completed(file: saved)
+                }
                 self?.busy = false
             }
         case .failed(let error):
             fail(error)
         }
+    }
+
+    /// Only after the clipboard or the file has the image.
+    private func completed(file: URL?) {
+        let settings = ScreenshotSettings.shared
+        if settings.playsSound { Feedback.playSound() }
+        if settings.haptics { Feedback.tap() }
+        guard settings.notifies else { return }
+        CaptureNotifier.shared.post(
+            title: file == nil ? screenshotText("已复制", "Copied") : screenshotText("已保存", "Saved"),
+            body: file?.lastPathComponent ?? screenshotText("截图已复制到剪贴板。", "Screenshot copied to the clipboard."),
+            file: file)
     }
 
     /// R restores this; only kept after a successful copy or save.
