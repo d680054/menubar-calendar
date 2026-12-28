@@ -271,7 +271,7 @@ expect(pixel(pt(0, 900), false, true), "0,0", "origin")
 let label = CGSize(width: 110, height: 24)
 func place(_ sel: CGRect) -> (CGRect, CGRect) {
     let tool = CGRect(origin: G.toolbarOrigin(selection: sel, toolbar: bar, container: bounds), size: bar)
-    let origin = G.labelOrigin(selection: sel, label: label, toolbar: tool, container: bounds)
+    let origin = G.labelOrigin(selection: sel, label: label, obstacles: [tool], container: bounds)
     return (CGRect(origin: origin, size: label), tool)
 }
 expect(place(r(200, 200, 400, 300)).0.origin, pt(200, 508), "label above")
@@ -318,6 +318,253 @@ func solid(_ space: CFString, _ red: CGFloat, _ green: CGFloat, _ blue: CGFloat)
 expect(PixelColor.hex(of: solid(CGColorSpace.sRGB, 1, 0.5019608, 0), x: 1, y: 1), "#FF8000", "sRGB hex")
 let p3 = PixelColor.hex(of: solid(CGColorSpace.displayP3, 0.5, 0.25, 0.25), x: 0, y: 0)
 expect(p3 != "#804040" && p3 != nil, true, "P3 converted to sRGB (\(p3 ?? "nil"))")
+
+// ---- Marks ----
+
+let red4 = MarkStyle(color: .red, size: 4)
+func mark(_ shape: MarkShape, _ id: Int = 1, _ style: MarkStyle = red4) -> Annotation {
+    Annotation(id: id, shape: shape, style: style)
+}
+let sel = r(0, 0, 400, 300)
+
+// Hit testing: stroke only, topmost wins, text by box
+let square = mark(.rectangle(r(100, 100, 100, 100)))
+expect(AnnotationGeometry.hit(pt(100, 150), square), true, "rect edge")
+expect(AnnotationGeometry.hit(pt(107, 150), square), true, "rect within tolerance")
+expect(AnnotationGeometry.hit(pt(150, 150), square), false, "rect middle is empty")
+let oval = mark(.ellipse(r(100, 100, 100, 60)))
+expect(AnnotationGeometry.hit(pt(200, 130), oval), true, "ellipse edge")
+expect(AnnotationGeometry.hit(pt(150, 130), oval), false, "ellipse middle")
+expect(AnnotationGeometry.hit(pt(102, 102), oval), false, "ellipse box corner")
+let line = mark(.line(pt(0, 0), pt(100, 100)))
+expect(AnnotationGeometry.hit(pt(50, 55), line), true, "line near")
+expect(AnnotationGeometry.hit(pt(50, 80), line), false, "line far")
+let words = mark(.text(origin: pt(50, 200), string: "Hello"), 3, MarkStyle(color: .red, size: 20))
+expect(AnnotationGeometry.hit(pt(60, 190), words), true, "text box")
+expect(AnnotationGeometry.hit(pt(60, 210), words), false, "above text")
+expect(AnnotationGeometry.topmost(at: pt(100, 100), in: [square, mark(.line(pt(0, 100), pt(200, 100)), 2)]), 2, "topmost")
+expect(AnnotationGeometry.handle(at: pt(201, 199), of: square), .box(.topRight), "corner handle")
+expect(AnnotationGeometry.handle(at: pt(100, 100), of: line), .end, "line end handle")
+expect(AnnotationGeometry.handles(line).count, 2, "two line handles")
+
+// Move, resize, constraints
+expect(AnnotationGeometry.moved(line, by: dv(5, -5)).shape, .line(pt(5, -5), pt(105, 95)), "move line")
+expect(AnnotationGeometry.resized(square, handle: .box(.right), by: dv(50, 9), constrain: false).shape,
+       .rectangle(r(100, 100, 150, 100)), "resize rect")
+expect(AnnotationGeometry.resized(square, handle: .box(.right), by: dv(-150, 0), constrain: false).shape,
+       .rectangle(r(50, 100, 50, 100)), "resize flips")
+expect(AnnotationGeometry.resized(line, handle: .start, by: dv(10, 0), constrain: false).shape,
+       .line(pt(10, 0), pt(100, 100)), "drag line start")
+expect(AnnotationGeometry.resized(mark(.freehand([pt(0, 0), pt(5, 10), pt(10, 0)])), handle: .box(.right),
+                                  by: dv(10, 0), constrain: false).shape,
+       .freehand([pt(0, 0), pt(10, 10), pt(20, 0)]), "scale stroke")
+let area = r(0, 0, 200, 100)
+expect(AnnotationGeometry.drawingEnd(from: pt(10, 10), to: pt(60, 30), tool: .rectangle, constrain: true, bounds: area),
+       pt(60, 60), "square")
+expect(AnnotationGeometry.drawingEnd(from: pt(10, 10), to: pt(190, 30), tool: .ellipse, constrain: true, bounds: area),
+       pt(100, 100), "circle fits the selection")
+expect(AnnotationGeometry.drawingEnd(from: pt(0, 0), to: pt(100, 8), tool: .line, constrain: true, bounds: area),
+       pt(100, 0), "horizontal")
+let diagonal = AnnotationGeometry.drawingEnd(from: pt(0, 0), to: pt(180, 150), tool: .arrow, constrain: true, bounds: area)
+expect([diagonal.x.rounded(), diagonal.y.rounded()], [100, 100], "45 degrees, kept inside")
+expect(AnnotationGeometry.drawingEnd(from: pt(10, 10), to: pt(999, -5), tool: .rectangle, constrain: false, bounds: area),
+       pt(200, 0), "clamped to selection")
+
+// Arrow head
+let head = AnnotationGeometry.arrowHead(from: pt(0, 0), to: pt(100, 0), size: 4)
+expect(head[0], pt(100, 0), "tip is the end point")
+expect(head[1].x, 80, "head length grows with size")
+expect(AnnotationGeometry.arrowHead(from: pt(0, 0), to: pt(10, 0), size: 4)[1].x, 4, "short arrow, short head")
+
+// Gestures and undo/redo
+var draw = DrawingState()
+func gesture(_ from: CGPoint, _ to: CGPoint, constrain: Bool = false) {
+    draw.beginDraw(at: from)
+    for i in 1...20 {
+        let t = CGFloat(i) / 20
+        draw.drag(to: pt(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t), constrain: constrain, bounds: sel)
+    }
+    draw.endGesture(at: to, constrain: constrain, bounds: sel)
+}
+draw.choose(.rectangle)
+gesture(pt(10, 10), pt(11, 11))
+expect(draw.marks.count, 0, "tiny drag leaves nothing")
+expect(draw.document.canUndo, false, "and no step")
+gesture(pt(10, 10), pt(110, 60))
+expect(draw.marks.count, 1, "rectangle drawn")
+expect(draw.selectedID, draw.marks[0].id, "new mark selected")
+expect(draw.tool, .rectangle, "tool stays")
+draw.undo()
+expect(draw.marks.count, 0, "one step per gesture")
+expect(draw.selectedID, nil, "selection dropped with the mark")
+draw.redo()
+expect(draw.marks.count, 1, "redo")
+let id = draw.marks[0].id
+draw.beginMove(id, at: pt(10, 10))
+draw.drag(to: pt(30, 30), constrain: false, bounds: sel)
+draw.drag(to: pt(10, 10), constrain: false, bounds: sel)
+draw.endGesture(at: pt(10, 10), constrain: false, bounds: sel)
+draw.undo()
+expect(draw.marks.count, 0, "a move that changes nothing adds no step")
+draw.redo()
+draw.beginMove(id, at: pt(10, 10))
+for i in 1...50 { draw.drag(to: pt(10 + CGFloat(i), 10), constrain: false, bounds: sel) }
+draw.endGesture(at: pt(60, 10), constrain: false, bounds: sel)
+expect(draw.marks[0].shape, .rectangle(r(60, 10, 100, 50)), "moved")
+draw.undo()
+expect(draw.marks[0].shape, .rectangle(r(10, 10, 100, 50)), "move is one step")
+expect(draw.document.canRedo, true, "can redo")
+draw.select(draw.marks[0].id)
+draw.setColor(.blue)
+expect(draw.document.canRedo, false, "new edit clears redo")
+expect(draw.marks[0].style.color, .blue, "recoloured")
+for v in 5...12 { draw.setSize(CGFloat(v), finished: false) }
+draw.setSize(12, finished: true)
+draw.undo()
+expect(draw.marks[0].style.size, 4, "slider drag is one step")
+expect(draw.marks[0].style.color, .blue, "colour step is separate")
+expect(draw.sizes[.rectangle], 12, "size remembered per tool")
+expect(draw.style(for: .ellipse).size, 4, "other tool unaffected")
+draw.select(draw.marks[0].id)
+draw.nudge(dv(1, 0), repeating: false)
+draw.nudge(dv(1, 0), repeating: true)
+draw.nudge(dv(1, 0), repeating: true)
+draw.undo()
+expect(draw.marks[0].shape, .rectangle(r(10, 10, 100, 50)), "held arrow key is one step")
+draw.select(draw.marks[0].id)
+draw.deleteSelected()
+expect(draw.marks.count, 0, "delete")
+draw.undo()
+expect(draw.marks.count, 1, "undo delete")
+draw.beginDraw(at: pt(5, 5))
+draw.drag(to: pt(90, 90), constrain: false, bounds: sel)
+expect(draw.visibleMarks.count, 2, "preview while drawing")
+draw.abortGesture()
+expect(draw.visibleMarks.count, 1, "abort")
+draw.choose(.rectangle)
+expect(draw.tool, .select, "same tool again returns to selection")
+
+draw.choose(.pencil)
+gesture(pt(20, 20), pt(20, 20))
+if case .freehand(let points) = draw.marks.last!.shape { expect(points.count, 1, "click makes a dot") }
+draw.dropDot(at: pt(20, 20))
+expect(draw.marks.count, 1, "double-click removes the dot")
+draw.beginDraw(at: pt(0, 0))
+for i in 1...100 { draw.drag(to: pt(CGFloat(i) * 0.1, 0), constrain: false, bounds: sel) }
+draw.endGesture(at: pt(10.05, 0), constrain: false, bounds: sel)
+if case .freehand(let points) = draw.marks.last!.shape {
+    expect(points.count < 12, true, "dense points thinned")
+    expect([points.first!, points.last!], [pt(0, 0), pt(10.05, 0)], "endpoints exact")
+}
+
+let textStyle = MarkStyle(color: .red, size: 20)
+let before = draw.marks.count
+draw.commitText(id: nil, origin: pt(50, 50), string: "  \n", style: textStyle)
+expect(draw.marks.count, before, "blank text not added")
+draw.commitText(id: nil, origin: pt(50, 50), string: "hi", style: textStyle)
+let textID = draw.marks.last!.id
+draw.commitText(id: textID, origin: pt(50, 50), string: "hello", style: textStyle)
+draw.undo()
+expect(draw.marks.last!.shape, .text(origin: pt(50, 50), string: "hi"), "one step per text edit")
+draw.commitText(id: textID, origin: pt(50, 50), string: "", style: textStyle)
+expect(draw.marks.count, before, "emptied text removed")
+expect(AnnotationRenderer.textSize("a\nb", fontSize: 20).height > AnnotationRenderer.textSize("a", fontSize: 20).height * 1.8,
+       true, "two lines")
+
+// Style memory
+let memory = UserDefaults(suiteName: suite)!
+let styles = ScreenshotSettings(defaults: memory)
+expect(styles.markColor, .red, "default colour")
+styles.markColor = .pink
+styles.markSizes = [.text: 33]
+expect(styles.markColor, .pink, "colour stored")
+expect(styles.markSizes[.text], 33, "size stored")
+memory.removePersistentDomain(forName: suite)
+
+// ---- Rendered export at 1x and 2x ----
+
+/// Gray image of a 200×100 pt display.
+func screen(_ scale: Int) -> CGImage {
+    let c = CGContext(data: nil, width: 200 * scale, height: 100 * scale, bitsPerComponent: 8, bytesPerRow: 0,
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.setFillColor(CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [0.5, 0.5, 0.5, 1])!)
+    c.fill(r(0, 0, CGFloat(200 * scale), CGFloat(100 * scale)))
+    return c.makeImage()!
+}
+
+/// Red test at a top-left pixel.
+struct Pixels {
+    let data: [UInt8]
+    let width: Int
+    init(_ image: CGImage) {
+        width = image.width
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let c = CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8,
+                          bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.draw(image, in: r(0, 0, CGFloat(image.width), CGFloat(image.height)))
+        data = bytes
+    }
+    func isRed(_ x: Int, _ y: Int) -> Bool {
+        let i = (y * width + x) * 4
+        return data[i] > 170 && data[i + 1] < 90 && data[i + 2] < 90
+    }
+    func redCount(_ xs: Range<Int>, _ ys: Range<Int>) -> Int {
+        ys.reduce(0) { sum, y in sum + xs.filter { isRed($0, y) }.count }
+    }
+}
+
+for scale in [1, 2] {
+    let s = CGFloat(scale)
+    let full = screen(scale)
+    // Selection (points, bottom-left origin) x 40…160, y 20…80
+    let selection = r(40, 20, 120, 60)
+    let crop = G.pixelCrop(selection, screenFrame: r(0, 0, 200, 100),
+                           imageWidth: full.width, imageHeight: full.height)!
+    let cropped = full.cropping(to: crop)!
+    func export(_ marks: [Annotation]) -> CGImage {
+        AnnotationRenderer.export(cropped: cropped, crop: crop, imageHeight: full.height, scale: s, marks: marks)!
+    }
+    // A horizontal line at y = 70 pt is 10 pt below the selection's top.
+    let lined = export([mark(.line(pt(60, 70), pt(100, 70)))])
+    expect([lined.width, lined.height], [120 * scale, 60 * scale], "\(scale)x size unchanged")
+    let px = Pixels(lined)
+    expect(px.isRed(40 * scale, 10 * scale), true, "\(scale)x line where expected")
+    expect(px.isRed(40 * scale, 50 * scale), false, "\(scale)x not mirrored vertically")
+    expect(px.isRed(90 * scale, 10 * scale), false, "\(scale)x ends where expected")
+    expect(px.isRed(10 * scale, 10 * scale), false, "\(scale)x starts where expected")
+
+    // Outline rect: left edge at x = 50 pt → 10 pt into the crop.
+    let boxed = Pixels(export([mark(.rectangle(r(50, 30, 40, 20)))]))
+    expect(boxed.isRed(10 * scale, 40 * scale), true, "\(scale)x rect left edge")
+    expect(boxed.isRed(30 * scale, 40 * scale), false, "\(scale)x rect middle untouched")
+
+    // Marks outside the selection are clipped away.
+    let outside = Pixels(export([mark(.line(pt(0, 5), pt(200, 5)))]))
+    expect(outside.redCount(0..<(120 * scale), 0..<(60 * scale)), 0, "\(scale)x clipped")
+
+    // "L" is upright: ink along the bottom and left, none at top right.
+    let style = MarkStyle(color: .red, size: 40)
+    let size = AnnotationRenderer.textSize("L", fontSize: 40)
+    let letter = Pixels(export([mark(.text(origin: pt(60, 75), string: "L"), 1, style)]))
+    let left = 20 * scale, top = 5 * scale
+    let w = Int(size.width) * scale, h = Int(size.height) * scale
+    let columns = (left..<(left + w)).filter { x in letter.redCount(x..<(x + 1), top..<(top + h)) > 0 }
+    let rows = (top..<(top + h)).filter { y in letter.redCount(left..<(left + w), y..<(y + 1)) > 0 }
+    expect(columns.isEmpty || rows.isEmpty, false, "\(scale)x text drawn inside its box")
+    if let x0 = columns.first, let x1 = columns.last, let y0 = rows.first, let y1 = rows.last {
+        let midX = (x0 + x1) / 2, midY = (y0 + y1) / 2
+        expect(letter.redCount(x0..<midX, y0..<midY) > 0, true, "\(scale)x L has a stem top left")
+        expect(letter.redCount((midX + 1)..<(x1 + 1), y0..<midY), 0, "\(scale)x L empty top right")
+        expect(letter.redCount((midX + 1)..<(x1 + 1), midY..<(y1 + 1)) > 0, true, "\(scale)x L foot bottom right")
+    }
+}
+
+// Display P3 captures stay P3
+let p3Screen = solid(CGColorSpace.displayP3, 0.5, 0.5, 0.5)
+let p3Out = AnnotationRenderer.export(cropped: p3Screen, crop: r(0, 0, 4, 4), imageHeight: 4, scale: 1, marks: [])!
+expect(p3Out.colorSpace?.name as String?, CGColorSpace.displayP3 as String, "colour space kept")
 
 print("\(checks) checks, \(failures) failures")
 exit(failures == 0 ? 0 : 1)

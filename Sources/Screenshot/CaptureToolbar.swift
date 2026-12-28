@@ -1,6 +1,6 @@
 //
 //  CaptureToolbar.swift
-//  Cancel / save / copy buttons shown under a selection.
+//  Drawing tools, undo, cancel, save and copy, shown under a selection.
 //
 
 import AppKit
@@ -10,44 +10,90 @@ private final class ToolbarButton: NSButton {
 }
 
 final class CaptureToolbar: NSView {
+    var onTool: ((MarkTool) -> Void)?
+    var onUndo: (() -> Void)?
     var onCancel: (() -> Void)?
     var onSave: (() -> Void)?
     var onCopy: (() -> Void)?
 
+    private static let step: CGFloat = 34
+    private var tools: [(MarkTool, NSButton)] = []
+    private var undo: NSButton!
+
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 132, height: 40))
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 40))
         wantsLayer = true
         layer?.backgroundColor = NSColor.white.cgColor
         layer?.cornerRadius = 20
 
-        let items: [(String, String, NSColor, Selector)] = [
-            ("xmark", screenshotText("取消 (Esc)", "Cancel (Esc)"), .systemRed, #selector(cancelPressed)),
-            ("square.and.arrow.down", screenshotText("保存 (⌘S)", "Save (⌘S)"), .black, #selector(savePressed)),
-            ("doc.on.doc", screenshotText("复制 (回车)", "Copy (Return)"), .black, #selector(copyPressed))
-        ]
-        for (index, item) in items.enumerated() {
-            let button = ToolbarButton(frame: CGRect(x: 10 + index * 38, y: 3, width: 36, height: 34))
-            let symbol = NSImage.SymbolConfiguration(pointSize: 17, weight: .regular)
-            button.image = NSImage(systemSymbolName: item.0, accessibilityDescription: item.1)?
-                .withSymbolConfiguration(symbol)
+        var x: CGFloat = 10
+        func add(_ symbol: String, _ zh: String, _ en: String, _ action: Selector) -> NSButton {
+            let button = ToolbarButton(frame: CGRect(x: x, y: 3, width: Self.step, height: 34))
+            let name = screenshotText(zh, en)
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 16, weight: .regular))
             button.imagePosition = .imageOnly
             button.isBordered = false
-            button.contentTintColor = item.2
-            button.toolTip = item.1
+            button.contentTintColor = .black
+            button.toolTip = name
             button.refusesFirstResponder = true
             button.target = self
-            button.action = item.3
+            button.action = action
             addSubview(button)
+            x += Self.step
+            return button
         }
+        func divider() {
+            let line = NSView(frame: CGRect(x: x + 4, y: 11, width: 1, height: 18))
+            line.wantsLayer = true
+            line.layer?.backgroundColor = NSColor.lightGray.cgColor
+            addSubview(line)
+            x += 9
+        }
+
+        let items: [(MarkTool, String, String, String)] = [
+            (.rectangle, "rectangle", "矩形 (1)", "Rectangle (1)"),
+            (.ellipse, "circle", "椭圆 (2)", "Ellipse (2)"),
+            (.line, "line.diagonal", "直线 (3)", "Line (3)"),
+            (.arrow, "arrow.up.right", "箭头 (4)", "Arrow (4)"),
+            (.pencil, "pencil", "画笔 (5)", "Pencil (5)"),
+            (.text, "textformat", "文字 (7)", "Text (7)")
+        ]
+        for item in items {
+            tools.append((item.0, add(item.1, item.2, item.3, #selector(toolPressed(_:)))))
+        }
+        divider()
+        undo = add("arrow.uturn.backward", "撤销 (⌘Z)", "Undo (⌘Z)", #selector(undoPressed))
+        divider()
+        add("xmark", "取消", "Cancel", #selector(cancelPressed)).contentTintColor = .systemRed
+        _ = add("square.and.arrow.down", "保存 (⌘S)", "Save (⌘S)", #selector(savePressed))
+        _ = add("doc.on.doc", "复制 (回车)", "Copy (Return)", #selector(copyPressed))
+        setFrameSize(CGSize(width: x + 10, height: 40))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func update(active: MarkTool, canUndo: Bool) {
+        for (tool, button) in tools {
+            button.contentTintColor = tool == active ? .systemBlue : .black
+        }
+        undo.isEnabled = canUndo
+    }
+
+    /// Horizontal centre of a tool's button, in toolbar coordinates.
+    func buttonMidX(_ tool: MarkTool) -> CGFloat {
+        tools.first { $0.0 == tool }?.1.frame.midX ?? bounds.midX
+    }
 
     // Clicks between the buttons must not start a new selection underneath.
     override func mouseDown(with event: NSEvent) {}
     override func mouseDragged(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {}
 
+    @objc private func toolPressed(_ sender: NSButton) {
+        if let item = tools.first(where: { $0.1 === sender }) { onTool?(item.0) }
+    }
+    @objc private func undoPressed() { onUndo?() }
     @objc private func cancelPressed() { onCancel?() }
     @objc private func savePressed() { onSave?() }
     @objc private func copyPressed() { onCopy?() }

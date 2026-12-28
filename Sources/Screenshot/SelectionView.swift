@@ -13,6 +13,12 @@ final class SelectionView: NSView {
     // The frozen image is a layer's contents, so it is never redrawn; only
     // these shapes and small subviews change as the pointer moves.
     private let backdrop = NSView()
+    private let marks = AnnotationView()
+    private let chrome = PassiveView()
+    private let markOutline = CAShapeLayer()
+    private let markHandles = CAShapeLayer()
+    private var editor: MarkTextView?
+    private let popover = StylePopover()
     private let dim = CAShapeLayer()
     private let border = CAShapeLayer()
     private let handles = CAShapeLayer()
@@ -27,6 +33,8 @@ final class SelectionView: NSView {
         screenFrame = capture.frame
         magnifier = MagnifierView(image: capture.image)
         super.init(frame: CGRect(origin: .zero, size: capture.frame.size))
+        // Every subview must be layer-backed, or the frozen image covers it.
+        wantsLayer = true
 
         let root = CALayer()
         root.contents = capture.image
@@ -40,14 +48,32 @@ final class SelectionView: NSView {
         handles.strokeColor = NSColor.controlAccentColor.cgColor
         handles.lineWidth = 1.5
         root.addSublayer(dim)
-        root.addSublayer(border)
-        root.addSublayer(handles)
         // A separate child hosts the drawing layers so the controls stay on top.
         backdrop.layer = root
         backdrop.wantsLayer = true
         backdrop.frame = bounds
         addSubview(backdrop)
+        marks.frame = bounds
+        addSubview(marks)
+        // Outlines and handles sit above the marks.
+        let chromeRoot = CALayer()
+        markOutline.fillColor = nil
+        markOutline.strokeColor = NSColor.controlAccentColor.cgColor
+        markOutline.lineDashPattern = [4, 3]
+        markHandles.fillColor = NSColor.white.cgColor
+        markHandles.strokeColor = NSColor.controlAccentColor.cgColor
+        markHandles.lineWidth = 1.5
+        for layer in [border, handles, markOutline, markHandles] { chromeRoot.addSublayer(layer) }
+        chrome.layer = chromeRoot
+        chrome.wantsLayer = true
+        chrome.frame = bounds
+        addSubview(chrome)
 
+        toolbar.onTool = { [weak session] in session?.choose($0) }
+        toolbar.onUndo = { [weak session] in session?.undo() }
+        popover.onColor = { [weak session] in session?.setColor($0) }
+        popover.onSize = { [weak session] in session?.setSize($0, finished: $1) }
+        popover.isHidden = true
         toolbar.isHidden = true
         toolbar.onCancel = { [weak session] in session?.cancel() }
         toolbar.onSave = { [weak session] in session?.save() }
@@ -57,6 +83,7 @@ final class SelectionView: NSView {
         magnifier.isHidden = true
         addSubview(sizeLabel)
         addSubview(toolbar)
+        addSubview(popover)
         addSubview(magnifier)
         // The session is still being built; it calls refresh() on first input.
         dim.path = CGPath(rect: bounds, transform: nil)
@@ -91,20 +118,87 @@ final class SelectionView: NSView {
         handles.path = dots
         CATransaction.commit()
 
+        refreshMarks(selected: selected)
+        refreshEditor()
+
         let inset = session.displays[display].topInset
         let container = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - inset)
+        let target = selected == nil ? nil : session.styleTarget
         if let selected {
             sizeLabel.update(size: selected.size, locked: state.ratio != nil)
+            toolbar.update(active: session.editing != nil ? .text : session.drawing.tool,
+                           canUndo: session.drawing.document.canUndo)
             let origin = SelectionGeometry.toolbarOrigin(
                 selection: selected, toolbar: toolbar.frame.size, container: container)
             toolbar.setFrameOrigin(origin)
+            var obstacles = [CGRect(origin: origin, size: toolbar.frame.size)]
+            if let target {
+                popover.update(tool: target.tool, style: target.style)
+                popover.setFrameOrigin(SelectionGeometry.popoverOrigin(
+                    toolbar: obstacles[0], popover: popover.frame.size,
+                    anchorX: origin.x + toolbar.buttonMidX(target.tool),
+                    selection: selected, container: container))
+                obstacles.append(popover.frame)
+            }
             sizeLabel.setFrameOrigin(SelectionGeometry.labelOrigin(
                 selection: selected, label: sizeLabel.frame.size,
-                toolbar: CGRect(origin: origin, size: toolbar.frame.size), container: container))
+                obstacles: obstacles, container: container))
         }
         toolbar.isHidden = selected == nil || state.isDrawingNew
+        popover.isHidden = toolbar.isHidden || target == nil
         sizeLabel.isHidden = selected == nil
         refreshMagnifier(container: container)
+    }
+
+    private func refreshMarks(selected: CGRect?) {
+        let drawing = session.drawing
+        var visible = selected == nil ? [] : drawing.visibleMarks
+        // The text being typed is shown by the editor instead.
+        if let id = session.editing?.id { visible.removeAll { $0.id == id } }
+        marks.show(visible, clip: selected ?? .zero)
+
+        let outline = CGMutablePath(), dots = CGMutablePath()
+        if selected != nil, session.editing == nil, let mark = drawing.selected {
+            let points = AnnotationGeometry.handles(mark)
+            if points.isEmpty {
+                outline.addRect(AnnotationGeometry.frame(mark).insetBy(dx: -3, dy: -3))
+            }
+            for (_, p) in points {
+                dots.addRect(CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7))
+            }
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        markOutline.path = outline
+        markHandles.path = dots
+        CATransaction.commit()
+    }
+
+    // MARK: Text editing
+
+    var editorString: String? { editor?.string }
+
+    func discardEditor() {
+        guard let editor else { return }
+        self.editor = nil
+        if window?.firstResponder === editor { window?.makeFirstResponder(self) }
+        editor.removeFromSuperview()
+    }
+
+    private func refreshEditor() {
+        guard let edit = session.editing, session.state.display == display else {
+            discardEditor()
+            return
+        }
+        if let editor {
+            editor.apply(edit.style)
+            return
+        }
+        let view = MarkTextView(topLeft: edit.origin, string: edit.string, style: edit.style)
+        view.onFinish = { [weak session] in session?.finishEditing() }
+        editor = view
+        addSubview(view, positioned: .above, relativeTo: chrome)
+        window?.makeFirstResponder(view)
     }
 
     private func refreshMagnifier(container: CGRect) {
@@ -125,6 +219,7 @@ final class SelectionView: NSView {
 
     private func overControls(_ point: CGPoint) -> Bool {
         (!toolbar.isHidden && toolbar.frame.contains(point))
+            || (!popover.isHidden && popover.frame.contains(point))
             || (!sizeLabel.isHidden && sizeLabel.frame.contains(point))
     }
 
@@ -163,14 +258,33 @@ final class SelectionView: NSView {
             NSCursor.crosshair.set()
         } else if overControls(point) {
             NSCursor.arrow.set()
+        } else if let editor, editor.frame.contains(point) {
+            NSCursor.iBeam.set()
         } else if let rect = state.rect, state.display == display {
-            switch SelectionMath.hit(global, rect: rect) {
-            case .handle(let handle): Self.cursor(for: handle).set()
-            case .inside: NSCursor.openHand.set()
-            case .outside: NSCursor.crosshair.set()
-            }
+            setSelectionCursor(global: global, local: point, rect: rect)
         } else {
             NSCursor.crosshair.set()
+        }
+    }
+
+    private func setSelectionCursor(global: CGPoint, local: CGPoint, rect: CGRect) {
+        let drawing = session.drawing
+        if let mark = drawing.selected, let handle = AnnotationGeometry.handle(at: local, of: mark) {
+            if case .box(let box) = handle { Self.cursor(for: box).set() }
+            else { NSCursor.openHand.set() }
+            return
+        }
+        switch SelectionMath.hit(global, rect: rect) {
+        case .handle(let handle):
+            Self.cursor(for: handle).set()
+        case .inside where drawing.tool == .text:
+            NSCursor.iBeam.set()
+        case .inside where drawing.tool != .select:
+            NSCursor.crosshair.set()
+        case .inside:
+            NSCursor.openHand.set()
+        case .outside:
+            if drawing.hasMarks { NSCursor.arrow.set() } else { NSCursor.crosshair.set() }
         }
     }
 
@@ -206,20 +320,25 @@ final class SelectionView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = globalPoint(event)
-        session.mouseDown(at: point, display: display)
+        session.mouseDown(at: point, display: display, clicks: event.clickCount,
+                          shift: event.modifierFlags.contains(.shift))
         setCursor(at: point)
     }
 
     override func mouseDragged(with event: NSEvent) {
         let point = globalPoint(event)
-        session.mouseDragged(to: point)
+        session.mouseDragged(to: point, shift: event.modifierFlags.contains(.shift))
         setCursor(at: point)
     }
 
     override func mouseUp(with event: NSEvent) {
         let point = globalPoint(event)
-        session.mouseUp(at: point)
+        session.mouseUp(at: point, shift: event.modifierFlags.contains(.shift))
         setCursor(at: point)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        session.shiftChanged(event.modifierFlags.contains(.shift))
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -231,20 +350,31 @@ final class SelectionView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
+        // While typing, every key belongs to the text view.
+        guard session.editing == nil else { return }
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
+        let repeating = event.isARepeat
         switch event.keyCode {
-        case 53: session.cancel()                    // Esc
+        case 53: session.escape()                    // Esc
         case 36, 76, 49: session.copy()              // Return, Enter, Space
-        case 123: session.nudge(dx: -step, dy: 0)
-        case 124: session.nudge(dx: step, dy: 0)
-        case 125: session.nudge(dx: 0, dy: -step)
-        case 126: session.nudge(dx: 0, dy: step)
+        case 51, 117: session.deleteSelected()       // Delete, forward delete
+        case 123: session.nudge(dx: -step, dy: 0, repeating: repeating)
+        case 124: session.nudge(dx: step, dy: 0, repeating: repeating)
+        case 125: session.nudge(dx: 0, dy: -step, repeating: repeating)
+        case 126: session.nudge(dx: 0, dy: step, repeating: repeating)
         default:
             guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return }
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "f": session.selectFullDisplay()
             case "r": session.selectLastRegion()
             case "c": session.copyColor()
+            case "1": session.choose(.rectangle)
+            case "2": session.choose(.ellipse)
+            case "3": session.choose(.line)
+            case "4": session.choose(.arrow)
+            case "5": session.choose(.pencil)
+            case "7": session.choose(.text)
+            case "`" where session.drawing.tool != .select: session.choose(.select)
             default: break
             }
         }
@@ -252,8 +382,19 @@ final class SelectionView: NSView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "s" {
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if modifiers == .command, key == "s" {
             session.save()
+            return true
+        }
+        if session.editing != nil {
+            // We are not the active app, so the Edit menu does not get these.
+            if let editor, editor.handleCommand(key: key, modifiers: modifiers) { return true }
+        } else if key == "z", modifiers == .command {
+            session.undo()
+            return true
+        } else if key == "z", modifiers == [.command, .shift] {
+            session.redo()
             return true
         }
         return super.performKeyEquivalent(with: event)

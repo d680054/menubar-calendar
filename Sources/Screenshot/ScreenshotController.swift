@@ -136,7 +136,9 @@ final class ScreenshotController: ObservableObject {
         }
         let session = CaptureSession(displays: displays, windows: windows,
                                      primaryHeight: primary.frame.height,
-                                     lastRegion: ScreenshotSettings.shared.lastRegion)
+                                     lastRegion: ScreenshotSettings.shared.lastRegion,
+                                     drawing: DrawingState(color: ScreenshotSettings.shared.markColor,
+                                                           sizes: ScreenshotSettings.shared.markSizes))
         session.onFinish = { [weak self] outcome in self?.finished(outcome) }
         self.session = session
         session.present()

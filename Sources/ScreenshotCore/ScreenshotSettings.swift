@@ -49,6 +49,29 @@ final class ScreenshotSettings {
         set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: lastRegionKey) }
     }
 
+    var markColor: MarkColor {
+        get { defaults.string(forKey: "screenshot.markColor").flatMap(MarkColor.init) ?? .red }
+        set { defaults.set(newValue.rawValue, forKey: "screenshot.markColor") }
+    }
+
+    /// Each tool remembers its own size.
+    var markSizes: [MarkTool: CGFloat] {
+        get {
+            var sizes: [MarkTool: CGFloat] = [:]
+            for tool in MarkTool.allCases {
+                if let value = defaults.object(forKey: "screenshot.size.\(tool.rawValue)") as? Double {
+                    sizes[tool] = CGFloat(value)
+                }
+            }
+            return sizes
+        }
+        set {
+            for (tool, value) in newValue {
+                defaults.set(Double(value), forKey: "screenshot.size.\(tool.rawValue)")
+            }
+        }
+    }
+
     /// Nil means unspecified: Save asks each time.
     var saveFolder: URL? {
         get {

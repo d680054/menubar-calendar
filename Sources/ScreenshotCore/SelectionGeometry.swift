@@ -79,25 +79,42 @@ enum SelectionGeometry {
     }
 
     /// Size label origin in view-local points: above the selection's left edge,
-    /// else inside its top; never off the display or over the toolbar.
-    static func labelOrigin(selection: CGRect, label: CGSize, toolbar: CGRect,
+    /// else inside its top; never off the display or over another control.
+    static func labelOrigin(selection: CGRect, label: CGSize, obstacles: [CGRect],
                             container: CGRect, gap: CGFloat = 8) -> CGPoint {
         func clamped(_ p: CGPoint) -> CGPoint {
             CGPoint(x: min(max(p.x, container.minX), container.maxX - label.width),
                     y: min(max(p.y, container.minY), container.maxY - label.height))
         }
         let above = selection.maxY + gap
-        let candidates = [
+        var candidates = [
             above + label.height <= container.maxY
                 ? CGPoint(x: selection.minX, y: above)
                 : CGPoint(x: selection.minX + gap, y: selection.maxY - gap - label.height),
             CGPoint(x: selection.minX + gap, y: selection.maxY - gap - label.height),
-            CGPoint(x: selection.minX, y: selection.minY - gap - label.height),
-            CGPoint(x: selection.minX, y: toolbar.maxY + gap),
-            CGPoint(x: selection.minX, y: toolbar.minY - gap - label.height)
-        ].map(clamped)
-        return candidates.first { !CGRect(origin: $0, size: label).intersects(toolbar) }
-            ?? candidates[0]
+            CGPoint(x: selection.minX, y: selection.minY - gap - label.height)
+        ]
+        for obstacle in obstacles {
+            candidates.append(CGPoint(x: selection.minX, y: obstacle.maxY + gap))
+            candidates.append(CGPoint(x: selection.minX, y: obstacle.minY - gap - label.height))
+        }
+        let placed = candidates.map(clamped)
+        return placed.first { origin in
+            !obstacles.contains { CGRect(origin: origin, size: label).intersects($0) }
+        } ?? placed[0]
+    }
+
+    /// Style popover origin: beside the toolbar on the side away from the
+    /// selection when there is room, centred on the tool's button.
+    static func popoverOrigin(toolbar: CGRect, popover: CGSize, anchorX: CGFloat,
+                              selection: CGRect, container: CGRect, gap: CGFloat = 6) -> CGPoint {
+        let x = min(max(anchorX - popover.width / 2, container.minX), container.maxX - popover.width)
+        let below = toolbar.minY - gap - popover.height
+        let above = toolbar.maxY + gap
+        let fitsBelow = below >= container.minY
+        let fitsAbove = above + popover.height <= container.maxY
+        let preferAbove = toolbar.minY >= selection.maxY || !fitsBelow
+        return CGPoint(x: x, y: preferAbove && fitsAbove ? above : fitsBelow ? below : above)
     }
 
     /// Magnifier origin: below and right of the pointer, flipped at edges.
