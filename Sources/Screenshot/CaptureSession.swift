@@ -9,7 +9,11 @@ import AppKit
 struct Screenshot {
     var image: CGImage
     var scale: CGFloat
+    /// Where the captured area is, in global AppKit points.
+    var rect: CGRect
     var region: LastRegion?
+    /// For text recognition: the image with pixelation and no other marks.
+    var textSource: CGImage?
 }
 
 @MainActor
@@ -18,10 +22,14 @@ final class CaptureSession {
         case cancelled
         case copy(Screenshot)
         case save(Screenshot)
+        /// The content at its captured size, without margin or shadow.
+        case pin(Screenshot)
+        case recognize(Screenshot)
+        case preview(Screenshot)
         case failed(Error)
     }
 
-    private enum Action { case copy, save }
+    private enum Action { case copy, save, pin, recognize, preview }
 
     struct TextEdit {
         var id: Int?
@@ -632,6 +640,9 @@ final class CaptureSession {
     /// `option`: Option was held, which flips the margin once.
     func copy(option: Bool = false) { complete(.copy, option: option) }
     func save(option: Bool = false) { complete(.save, option: option) }
+    func pin() { complete(.pin, option: false) }
+    func recognizeText(option: Bool = false) { complete(.recognize, option: option) }
+    func openInPreview(option: Bool = false) { complete(.preview, option: option) }
 
     private func complete(_ action: Action, option: Bool) {
         finishEditing()
@@ -671,7 +682,8 @@ final class CaptureSession {
         } else if options.margin != option {
             border = .margin
         }
-        if border != nil || (windowImage && !options.transparent) {
+        // A pin is the content itself: it keeps a window's transparent corners.
+        if action != .pin, border != nil || (windowImage && !options.transparent) {
             guard let composed = Finishing.compose(image, shape: shape, scale: scale, shadow: border,
                                                    transparent: options.transparent) else {
                 finish(.failed(CaptureError.cropFailed))
@@ -679,13 +691,38 @@ final class CaptureSession {
             }
             image = composed
         }
+        var textSource: CGImage?
+        if action == .recognize {
+            // Pixelated stays pixelated; other marks would only confuse it.
+            let hidden = drawing.marks.filter { $0.tool == .pixelate }
+            guard let read = hidden.isEmpty ? shape : AnnotationRenderer.export(
+                    cropped: shape, crop: crop, imageHeight: display.image.height,
+                    scale: scale, marks: hidden, frozen: source),
+                  // Clear areas would read as black behind black text.
+                  let flat = Finishing.compose(read, shape: read, scale: scale, shadow: nil,
+                                               transparent: false) else {
+                finish(.failed(CaptureError.cropFailed))
+                return
+            }
+            textSource = flat
+        }
+        let frame = display.frame
         let shot = Screenshot(
             image: image,
             scale: scale,
+            rect: CGRect(x: frame.minX + crop.minX / scale, y: frame.maxY - crop.maxY / scale,
+                         width: crop.width / scale, height: crop.height / scale),
             region: display.uuid.map {
-                LastRegion(displayUUID: $0, selection: rect, screenFrame: display.frame)
-            })
-        finish(action == .copy ? .copy(shot) : .save(shot))
+                LastRegion(displayUUID: $0, selection: rect, screenFrame: frame)
+            },
+            textSource: textSource)
+        switch action {
+        case .copy: finish(.copy(shot))
+        case .save: finish(.save(shot))
+        case .pin: finish(.pin(shot))
+        case .recognize: finish(.recognize(shot))
+        case .preview: finish(.preview(shot))
+        }
     }
 
     private func finish(_ outcome: Outcome) {

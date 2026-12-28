@@ -428,6 +428,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(screenshot)
         }
 
+        // Menus are built on the main thread.
+        if MainActor.assumeIsolated({ PinController.shared.hasPins }) {
+            let pins = NSMenuItem(title: screenshotText("关闭所有钉图", "Close all pins"),
+                                  action: #selector(menuClosePins), keyEquivalent: "")
+            pins.target = self
+            menu.addItem(pins)
+        }
+
         let settings = NSMenuItem(title: "设置…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
@@ -446,6 +454,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuRefresh() { manager.refreshAll() }
     @objc private func menuOpenSettings() { handleOpenSettingsWindow(Notification(name: .openSettingsWindow)) }
     @objc private func menuQuit() { NSApp.terminate(nil) }
+    @objc private func menuClosePins() { MainActor.assumeIsolated { PinController.shared.closeAll() } }
     @objc private func menuScreenshot() {
         // Let the menu finish fading out so it is not in the picture.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {

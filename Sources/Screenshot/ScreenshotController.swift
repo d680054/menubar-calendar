@@ -45,6 +45,12 @@ final class ScreenshotController: ObservableObject {
     func start() {
         guard Self.isSupported else { return }
         CaptureNotifier.shared.start()
+        PreviewFiles.clean(PreviewFiles.folder)
+        PinController.shared.onCopy = { [weak self] shot in
+            guard let self, let flat = self.forFile(shot, format: .png) else { return }
+            self.output.copy(flat)
+        }
+        PinController.shared.onSave = { [weak self] shot in self?.saveAgain(shot) }
         hotKey.onPress = { [weak self] in
             MainActor.assumeIsolated { self?.capture() }
         }
@@ -172,16 +178,68 @@ final class ScreenshotController: ObservableObject {
                 }
                 self?.busy = false
             }
+        case .pin(let shot):
+            PinController.shared.pin(shot)
+            remember(shot)
+            signalDone()
+            busy = false
+        case .recognize(let shot):
+            guard let source = shot.textSource else {
+                busy = false
+                return
+            }
+            TextWindow.shared.recognize(source) { [weak self] in self?.saveAgain(shot) }
+            remember(shot)
+            signalDone()
+            busy = false
+        case .preview(let shot):
+            output.openInPreview(shot) { [weak self] error in
+                guard let self else { return }
+                if let error {
+                    if OutputService.offerSave(screenshotText("无法在预览中打开", "Could not open in Preview"),
+                                               detail: error.localizedDescription) {
+                        self.saveAgain(shot)
+                    }
+                } else {
+                    self.remember(shot)
+                    self.signalDone()
+                }
+                self.busy = false
+            }
         case .failed(let error):
             fail(error)
         }
     }
 
-    /// Only after the clipboard or the file has the image.
-    private func completed(file: URL?) {
+    /// Saving something already on screen: a pin, or after a failed action.
+    private func saveAgain(_ shot: Screenshot) {
+        guard let flat = forFile(shot, format: ScreenshotSettings.shared.format) else { return }
+        output.save(flat) { [weak self] saved in
+            if let saved { self?.completed(file: saved) }
+        }
+    }
+
+    /// Transparency only where the settings allow it: a pin keeps it on screen.
+    private func forFile(_ shot: Screenshot, format: ImageFormat) -> Screenshot? {
+        guard !ScreenshotSettings.shared.finishOptions.transparent || format == .jpg else { return shot }
+        var result = shot
+        guard let flat = Finishing.compose(shot.image, shape: shot.image, scale: shot.scale,
+                                           shadow: nil, transparent: false) else { return nil }
+        result.image = flat
+        return result
+    }
+
+    /// Sound and tap for anything delivered.
+    private func signalDone() {
         let settings = ScreenshotSettings.shared
         if settings.playsSound { Feedback.playSound() }
         if settings.haptics { Feedback.tap() }
+    }
+
+    /// Only after the clipboard or the file has the image.
+    private func completed(file: URL?) {
+        let settings = ScreenshotSettings.shared
+        signalDone()
         guard settings.notifies else { return }
         CaptureNotifier.shared.post(
             title: file == nil ? screenshotText("已复制", "Copied") : screenshotText("已保存", "Saved"),

@@ -1016,6 +1016,153 @@ for scale in [1, 2] {
     expect(flat[gapX, gapY], [255, 255, 255, 255], "\(scale)x gap is white without transparency")
 }
 
+// MARK: Phase 6
+
+typealias P = PinGeometry
+expect(P.zoom(1, by: 100), 4, "zoom upper limit")
+expect(P.zoom(1, by: 0.001), 0.25, "zoom lower limit")
+expect(P.zoom(0.9, by: 1.3), 1, "sticks at 100% going up")
+expect(P.zoom(1.2, by: 0.5), 1, "sticks at 100% going down")
+expect(P.zoom(1, by: 1.5), 1.5, "leaves 100%")
+let zoomed = P.frame(r(100, 100, 200, 100), base: CGSize(width: 200, height: 100), zoom: 2,
+                     anchor: CGPoint(x: 150, y: 175))
+expect(zoomed, r(50, 25, 400, 200), "zoom keeps the point under the pointer and the ratio")
+let screens = [r(0, 0, 1440, 900), r(1440, 0, 1920, 1080)]
+expect(P.reachable(r(100, 100, 200, 100), screens: screens), r(100, 100, 200, 100), "on screen stays")
+expect(P.reachable(r(-190, 100, 200, 100), screens: screens), r(-152, 100, 200, 100), "pulled back from the left")
+expect(P.reachable(r(100, 2000, 200, 100), screens: screens).minY <= 1080 - 48, true, "pulled back from above")
+let orphan = P.reachable(r(2000, 500, 300, 200), screens: [r(0, 0, 1440, 900)])
+expect(orphan, r(1392, 500, 300, 200), "after its display goes away")
+expect(P.reachable(r(5, 5, 10, 10), screens: screens), r(5, 5, 10, 10), "tiny pin")
+
+// Toolbar, popover, pin button and size label: on the display, never overlapping.
+var clashes = 0, inside = 0, placements = 0
+for bounds in [r(0, 0, 1440, 900), r(0, 0, 1512, 950), r(0, 0, 3440, 1440), r(0, 0, 1024, 640)] {
+    let xs: [CGFloat] = [0, 3, 40, bounds.width / 2 - 100, bounds.width - 300, bounds.width - 60, bounds.width - 6]
+    let ys: [CGFloat] = [0, 3, 30, 60, bounds.height / 2, bounds.height - 90, bounds.height - 40, bounds.height - 6]
+    for x in xs {
+        for y in ys {
+            for size in [CGSize(width: 6, height: 6), CGSize(width: 250, height: 40), CGSize(width: 600, height: 300),
+                         CGSize(width: bounds.width, height: bounds.height)] {
+                let selection = r(x, y, size.width, size.height).intersection(bounds)
+                if selection.isEmpty { continue }
+                let barSize = CGSize(width: 548, height: 40)
+                let bar = CGRect(origin: G.toolbarOrigin(selection: selection, toolbar: barSize, container: bounds),
+                                 size: barSize)
+                for anchor in [bar.minX + 27, bar.midX, bar.maxX - 250] {
+                    let popoverSize = CGSize(width: 250, height: 52)
+                    let popover = CGRect(origin: G.popoverOrigin(toolbar: bar, popover: popoverSize, anchorX: anchor,
+                                                                 selection: selection, container: bounds),
+                                         size: popoverSize)
+                    let pin = CGRect(origin: G.pinOrigin(selection: selection, button: CGSize(width: 34, height: 34),
+                                                         obstacles: [bar, popover], container: bounds),
+                                     size: CGSize(width: 34, height: 34))
+                    let labelSize = CGSize(width: 130, height: 24)
+                    let label = CGRect(origin: G.labelOrigin(selection: selection, label: labelSize,
+                                                             obstacles: [bar, popover, pin], container: bounds),
+                                       size: labelSize)
+                    let controls = [bar, popover, pin, label]
+                    placements += 1
+                    if controls.contains(where: { !bounds.contains($0) }) { inside += 1 }
+                    for i in 0..<4 { for j in (i + 1)..<4 where controls[i].intersects(controls[j]) { clashes += 1 } }
+                }
+            }
+        }
+    }
+}
+expect(placements > 2000, true, "many placements (\(placements))")
+expect(inside, 0, "every control stays on the display")
+expect(clashes, 0, "no two controls overlap")
+expect(G.pinOrigin(selection: r(200, 200, 300, 200), button: CGSize(width: 34, height: 34), obstacles: [],
+                   container: r(0, 0, 1440, 900)), CGPoint(x: 508, y: 366), "pin outside the top right")
+expect(G.pinOrigin(selection: r(0, 0, 1440, 900), button: CGSize(width: 34, height: 34), obstacles: [],
+                   container: r(0, 0, 1440, 900)), CGPoint(x: 1398, y: 858), "pin inside for the full display")
+
+// Line order and Chinese spacing.
+func piece(_ t: String, _ x: CGFloat, _ y: CGFloat) -> TextPiece { TextPiece(string: t, box: r(x, y, 50, 20)) }
+expect(TextLayout.text([piece("world", 80, 101), piece("second", 10, 70), piece("Hello", 10, 100)]),
+       "Hello world\nsecond", "reading order")
+expect(TextLayout.text([piece("中文", 10, 100), piece("识别", 80, 100)]), "中文识别", "no space between Chinese pieces")
+expect(TextLayout.text([piece("版本", 10, 100), piece("2.0", 80, 100)]), "版本 2.0", "space before Latin text")
+expect(TextLayout.text([piece("a", 10, 100), piece("b", 10, 20)]), "a\n\nb", "paragraph gap")
+expect(TextLayout.tightened("你 好 ， 世 界 hello world 好"), "你好，世界 hello world 好", "spaces inside Chinese")
+
+/// Black text on white at a normal on-screen size, 2 px per point.
+func textImage(_ lines: [String]) -> CGImage {
+    let width = 420, height = 30 * lines.count + 30
+    let c = CGContext(data: nil, width: width * 2, height: height * 2, bitsPerComponent: 8, bytesPerRow: 0,
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.scaleBy(x: 2, y: 2)
+    c.setFillColor(CGColor(gray: 1, alpha: 1))
+    c.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+    for (i, line) in lines.enumerated() {
+        NSAttributedString(string: line, attributes: [.font: NSFont.systemFont(ofSize: 16),
+                                                      .foregroundColor: NSColor.black])
+            .draw(at: CGPoint(x: 16, y: height - 34 - i * 30))
+    }
+    NSGraphicsContext.current = nil
+    return c.makeImage()!
+}
+func read(_ image: CGImage) -> String {
+    (try? TextRecognizer.text(in: image, using: TextRecognizer.request())) ?? "<failed>"
+}
+let languages = (try? TextRecognizer.request().recognitionLanguages) ?? []
+expect(languages, ["zh-Hans", "zh-Hant", "en-US"], "languages supported here")
+let english = read(textImage(["The quick brown fox jumps over the lazy dog.", "Invoice number 4921, due Friday."]))
+expect(english, "The quick brown fox jumps over the lazy dog.\nInvoice number 4921, due Friday.", "English")
+let chinese = read(textImage(["今天天气很好，我们去公园散步。", "会议时间改到下午三点。"]))
+expect(chinese.filter { !$0.isPunctuation }, "今天天气很好我们去公园散步\n会议时间改到下午三点", "Simplified Chinese (\(chinese))")
+let mixed = read(textImage(["请打开 Settings 页面", "版本 2.5 已经发布"]))
+expect(mixed.replacingOccurrences(of: " ", with: ""), "请打开Settings页面\n版本2.5已经发布", "mixed (\(mixed))")
+expect(read(textImage([])), "", "nothing to find")
+
+// Pixelated text is not returned; the rest is.
+do {
+    let image = textImage(["password hunter2 secret", "public notice board"])
+    let h = CGFloat(image.height) / 2
+    let hidden = AnnotationRenderer.export(
+        cropped: image, crop: r(0, 0, CGFloat(image.width), CGFloat(image.height)), imageHeight: image.height,
+        scale: 2, marks: [mark(.pixelate(r(0, h - 40, 420, 32)), 1, MarkStyle(color: .red, size: 12))],
+        frozen: FrozenImage(image: image, scale: 2))!
+    let got = read(hidden).lowercased()
+    expect(read(image).lowercased().contains("hunter2"), true, "control: readable before")
+    expect(["password", "hunter", "secret"].contains { got.contains($0) }, false, "pixelated text not returned (\(got))")
+    expect(got.contains("public notice board"), true, "other text still read")
+}
+
+// Clean-up removes only our own old files.
+do {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent("mbc-clean-\(UUID().uuidString)")
+    let folder = root.appendingPathComponent("preview")
+    let old = Date(timeIntervalSinceNow: -2 * 24 * 3600)
+    func age(_ url: URL) { try! files.setAttributes([.modificationDate: old], ofItemAtPath: url.path) }
+    func there(_ url: URL) -> Bool { (try? files.attributesOfItem(atPath: url.path)) != nil }
+    let mine = try! PreviewFiles.write(Data([1]), baseName: "a", ext: "png", in: folder)
+    let again = try! PreviewFiles.write(Data([2]), baseName: "a", ext: "png", in: folder)
+    let fresh = try! PreviewFiles.write(Data([3]), baseName: "b", ext: "png", in: folder)
+    expect([mine.lastPathComponent, again.lastPathComponent], ["a.png", "a-2.png"], "never overwrites")
+    let foreign = folder.appendingPathComponent("foreign.png")
+    try! Data([4]).write(to: foreign)
+    let sub = folder.appendingPathComponent("sub")
+    try! files.createDirectory(at: sub, withIntermediateDirectories: false)
+    let outside = try! PreviewFiles.write(Data([5]), baseName: "outside", ext: "png", in: root.appendingPathComponent("other"))
+    let link = folder.appendingPathComponent("link.png")
+    try! files.createSymbolicLink(at: link, withDestinationURL: outside)
+    [mine, again, foreign, sub, outside].forEach(age)
+    let folderLink = root.appendingPathComponent("folderLink")
+    try! files.createSymbolicLink(at: folderLink, withDestinationURL: folder)
+    PreviewFiles.clean(folderLink)
+    expect(there(mine), true, "a linked folder is left alone")
+    PreviewFiles.clean(folder)
+    expect([there(mine), there(again)], [false, false], "our old files go")
+    expect([there(fresh), there(foreign), there(sub), there(link), there(outside)], [true, true, true, true, true],
+           "new, foreign, folders, links and their targets stay")
+    try! files.removeItem(at: root)
+}
+
 // Display P3 captures stay P3
 let p3Screen = solid(CGColorSpace.displayP3, 0.5, 0.5, 0.5)
 let p3Out = AnnotationRenderer.export(cropped: p3Screen, crop: r(0, 0, 4, 4), imageHeight: 4, scale: 1, marks: [])!

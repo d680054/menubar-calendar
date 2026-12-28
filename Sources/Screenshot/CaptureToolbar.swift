@@ -15,6 +15,8 @@ final class CaptureToolbar: NSView {
     var onCancel: (() -> Void)?
     var onSave: (() -> Void)?
     var onCopy: (() -> Void)?
+    var onRecognize: (() -> Void)?
+    var onPreview: (() -> Void)?
 
     private static let step: CGFloat = 34
     private var tools: [(MarkTool, NSButton)] = []
@@ -71,6 +73,8 @@ final class CaptureToolbar: NSView {
         undo = add("arrow.uturn.backward", "撤销 (⌘Z)", "Undo (⌘Z)", #selector(undoPressed))
         divider()
         add("xmark", "取消", "Cancel", #selector(cancelPressed)).contentTintColor = .systemRed
+        _ = add("text.viewfinder", "识别文字 (O)", "Recognise text (O)", #selector(recognizePressed))
+        _ = add("macwindow", "用预览打开 (P)", "Open in Preview (P)", #selector(previewPressed))
         _ = add("square.and.arrow.down", "保存 (⌘S)", "Save (⌘S)", #selector(savePressed))
         _ = add("doc.on.doc", "复制 (回车)", "Copy (Return)", #selector(copyPressed))
         setFrameSize(CGSize(width: x + 10, height: 40))
@@ -120,4 +124,34 @@ final class CaptureToolbar: NSView {
     @objc private func cancelPressed() { onCancel?() }
     @objc private func savePressed() { onSave?() }
     @objc private func copyPressed() { onCopy?() }
+    @objc private func recognizePressed() { onRecognize?() }
+    @objc private func previewPressed() { onPreview?() }
+}
+
+/// The round button by the selection's top right corner.
+final class PinButton: NSButton {
+    var onPress: (() -> Void)?
+
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 34, height: 34))
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.white.cgColor
+        layer?.cornerRadius = 17
+        let name = screenshotText("钉在屏幕上 (T)", "Pin to screen (T)")
+        image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: name)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 16, weight: .regular))
+        imagePosition = .imageOnly
+        isBordered = false
+        contentTintColor = .black
+        toolTip = name
+        refusesFirstResponder = true
+        target = self
+        action = #selector(pressed)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    @objc private func pressed() { onPress?() }
 }

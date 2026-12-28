@@ -86,6 +86,45 @@ final class OutputService {
         }
     }
 
+    /// Writes what Save would, into our temporary folder, and opens it in
+    /// Preview (or the default image app). `completion` gets any error.
+    func openInPreview(_ shot: Screenshot, completion: @escaping (Error?) -> Void) {
+        let url: URL
+        do { url = try writeForPreview(shot, in: PreviewFiles.folder) }
+        catch { return completion(error) }
+        let done: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
+            DispatchQueue.main.async { completion(error) }
+        }
+        let workspace = NSWorkspace.shared
+        if let preview = workspace.urlForApplication(withBundleIdentifier: "com.apple.Preview") {
+            workspace.open([url], withApplicationAt: preview,
+                           configuration: NSWorkspace.OpenConfiguration(), completionHandler: done)
+        } else {
+            workspace.open(url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: done)
+        }
+    }
+
+    func writeForPreview(_ shot: Screenshot, in folder: URL) throws -> URL {
+        let settings = ScreenshotSettings.shared
+        let format = settings.format
+        guard let data = ImageExport.data(shot.image, format: format, scale: shot.scale) else {
+            throw CaptureError.cropFailed
+        }
+        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: shot.scale)
+        return try PreviewFiles.write(data, baseName: name, ext: format.rawValue, in: folder)
+    }
+
+    /// For a failed action: the capture can still be saved.
+    static func offerSave(_ title: String, detail: String) -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: screenshotText("保存…", "Save…"))
+        alert.addButton(withTitle: screenshotText("关闭", "Close"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     func bringSavePanelForward() {
         guard let savePanel else { return }
         NSApp.activate(ignoringOtherApps: true)

@@ -104,6 +104,36 @@ enum SelectionGeometry {
         } ?? placed[0]
     }
 
+    /// The pin button's origin: just right of the selection's top corner, else
+    /// inside that corner, else the nearest free place; on the display and
+    /// clear of the other controls.
+    static func pinOrigin(selection: CGRect, button: CGSize, obstacles: [CGRect],
+                          container: CGRect, gap: CGFloat = 8) -> CGPoint {
+        func clamped(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(max(p.x, container.minX), container.maxX - button.width),
+                    y: min(max(p.y, container.minY), container.maxY - button.height))
+        }
+        let top = selection.maxY - button.height
+        var candidates = [CGPoint]()
+        if selection.maxX + gap + button.width <= container.maxX {
+            candidates.append(CGPoint(x: selection.maxX + gap, y: top))
+        }
+        candidates += [
+            CGPoint(x: selection.maxX - gap - button.width, y: top - gap),
+            CGPoint(x: selection.minX - gap - button.width, y: top),
+            CGPoint(x: selection.maxX - button.width, y: selection.maxY + gap),
+            CGPoint(x: selection.maxX - button.width, y: selection.minY - gap - button.height)
+        ]
+        for o in obstacles {
+            candidates += [CGPoint(x: o.maxX + gap, y: o.minY), CGPoint(x: o.minX - gap - button.width, y: o.minY),
+                           CGPoint(x: o.minX, y: o.maxY + gap), CGPoint(x: o.minX, y: o.minY - gap - button.height)]
+        }
+        let placed = candidates.map(clamped)
+        return placed.first { origin in
+            !obstacles.contains { CGRect(origin: origin, size: button).intersects($0) }
+        } ?? placed[0]
+    }
+
     /// Style popover origin: beside the toolbar on the side away from the
     /// selection when there is room, centred on the tool's button.
     static func popoverOrigin(toolbar: CGRect, popover: CGSize, anchorX: CGFloat,

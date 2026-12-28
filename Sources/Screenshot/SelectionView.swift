@@ -25,6 +25,7 @@ final class SelectionView: NSView {
     private let border = CAShapeLayer()
     private let handles = CAShapeLayer()
     private let toolbar = CaptureToolbar()
+    private let pinButton = PinButton()
     private let sizeLabel = SizeLabel()
     private let magnifier: MagnifierView
 
@@ -83,12 +84,21 @@ final class SelectionView: NSView {
         toolbar.onCancel = { [weak session] in session?.cancel() }
         toolbar.onSave = { [weak session] in session?.save(option: NSEvent.modifierFlags.contains(.option)) }
         toolbar.onCopy = { [weak session] in session?.copy(option: NSEvent.modifierFlags.contains(.option)) }
+        toolbar.onRecognize = { [weak session] in
+            session?.recognizeText(option: NSEvent.modifierFlags.contains(.option))
+        }
+        toolbar.onPreview = { [weak session] in
+            session?.openInPreview(option: NSEvent.modifierFlags.contains(.option))
+        }
+        pinButton.onPress = { [weak session] in session?.pin() }
+        pinButton.isHidden = true
         sizeLabel.isHidden = true
         sizeLabel.onToggleLock = { [weak session] in session?.toggleRatioLock() }
         magnifier.isHidden = true
         addSubview(sizeLabel)
         addSubview(toolbar)
         addSubview(popover)
+        addSubview(pinButton)
         addSubview(magnifier)
         // The session is still being built; it calls refresh() on first input.
         dim.path = CGPath(rect: bounds, transform: nil)
@@ -152,12 +162,17 @@ final class SelectionView: NSView {
                     selection: selected, container: container))
                 obstacles.append(popover.frame)
             }
+            pinButton.setFrameOrigin(SelectionGeometry.pinOrigin(
+                selection: selected, button: pinButton.frame.size,
+                obstacles: obstacles, container: container))
+            obstacles.append(pinButton.frame)
             sizeLabel.setFrameOrigin(SelectionGeometry.labelOrigin(
                 selection: selected, label: sizeLabel.frame.size,
                 obstacles: obstacles, container: container))
         }
         toolbar.isHidden = selected == nil || state.isDrawingNew
         popover.isHidden = toolbar.isHidden || target == nil
+        pinButton.isHidden = toolbar.isHidden
         sizeLabel.isHidden = selected == nil
         refreshMagnifier(container: container)
     }
@@ -239,6 +254,7 @@ final class SelectionView: NSView {
     private func overControls(_ point: CGPoint) -> Bool {
         (!toolbar.isHidden && toolbar.frame.contains(point))
             || (!popover.isHidden && popover.frame.contains(point))
+            || (!pinButton.isHidden && pinButton.frame.contains(point))
             || (!sizeLabel.isHidden && sizeLabel.frame.contains(point))
     }
 
@@ -398,6 +414,9 @@ final class SelectionView: NSView {
             case "7": session.choose(.text)
             case "8": session.choose(.number)
             case "9": session.choose(.highlight)
+            case "t": session.pin()
+            case "o": session.recognizeText()
+            case "p": session.openInPreview()
             case "`" where session.drawing.tool != .select: session.choose(.select)
             default: break
             }
