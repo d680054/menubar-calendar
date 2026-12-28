@@ -9,13 +9,13 @@
 #
 # Usage:
 #   ./scripts/package-release.sh [version]
-#   e.g. ./scripts/package-release.sh 1.0.0
+#   e.g. ./scripts/package-release.sh 1.2.0
 #
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="MenubarCalendar"
-VERSION="${1:-${APP_VERSION:-1.0.0}}"
+VERSION="${1:-${APP_VERSION:-1.2.0}}"
 DIST_DIR="$PROJECT_DIR/dist"
 APP_BUNDLE="$PROJECT_DIR/.build/$APP_NAME.app"
 DMG_PATH="$DIST_DIR/$APP_NAME.dmg"

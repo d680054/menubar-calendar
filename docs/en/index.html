@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MenubarCalendar — Menu Bar Calendar for Chinese Holidays &amp; Australian Public / School Holidays</title>
-<meta name="description" content="A lightweight native macOS menu bar calendar: Chinese solar terms &amp; public holidays, plus Australian public holidays and school holidays for every state. Free download, works offline.">
+<title>MenubarCalendar — Menu Bar Calendar with Chinese &amp; Australian Holidays and Screenshots</title>
+<meta name="description" content="A lightweight native macOS menu bar calendar: Chinese solar terms &amp; public holidays, plus Australian public holidays and school holidays for every state, with built-in screenshots, annotation and on-device text recognition. Free download.">
 <link rel="icon" type="image/png" href="../assets/icon.png">
 <link rel="stylesheet" href="../style.css">
 </head>
-<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.1.1">
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.2.0">
 
 <header class="nav">
   <div class="wrap nav-inner">
@@ -31,14 +31,14 @@
     <div class="wrap">
       <img class="hero-icon" src="../assets/icon.png" alt="MenubarCalendar app icon">
       <h1>Menu Bar Calendar</h1>
-      <p class="sub">A lightweight native macOS menu bar calendar: Chinese solar terms &amp; public holidays, plus Australian public holidays and school holidays for every state — always one glance away.</p>
+      <p class="sub">A lightweight native macOS menu bar calendar: Chinese solar terms &amp; public holidays, plus Australian public holidays and school holidays for every state — always one glance away. Now with a built-in screenshot tool.</p>
       <a class="btn" id="downloadBtn" href="#" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/>
         </svg>
         Download for macOS (.dmg)
       </a>
-      <div class="hero-meta">Free · v<span id="versionText">1.1.1</span> · macOS 13+ · Apple Silicon (M-series) · Works offline</div>
+      <div class="hero-meta">Free · v<span id="versionText">1.2.0</span> · macOS 13+ (screenshots 14+) · Apple Silicon (M-series) · Works offline</div>
       <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">All releases / SHA256 checksums</a></div>
     </div>
   </section>
@@ -46,7 +46,7 @@
   <section id="install">
     <div class="wrap">
       <h2>Two-step install</h2>
-      <p class="section-sub">The app is not notarized by Apple (no $99/year developer account), so macOS blocks it on first launch. Follow these two steps to allow it.</p>
+      <p class="section-sub">The app is signed with a self-signed certificate and is not notarized by Apple (no $99/year developer account), so macOS blocks it on first launch. Follow these two steps to allow it.</p>
 
       <div class="steps">
         <div class="card step">
@@ -84,7 +84,7 @@
             <text x="190" y="116" font-family="-apple-system,Helvetica,Arial" font-size="10" fill="#5f6b7a">System Settings › Privacy &amp; Security</text>
             <path d="M334 60v-12m0 0-5 5m5-5 5 5" stroke="#ff9500" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <p>The first double-click shows a warning that Apple cannot verify the developer. Click <strong>Done</strong>, then open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong> at the bottom, entering your password when asked.<br>Right-clicking the app and choosing <strong>Open</strong> works too.</p>
+          <p>The first double-click shows a warning that Apple cannot check or verify the app. Click <strong>Done</strong> (not Move to Trash), open <strong>System Settings → Privacy &amp; Security</strong>, and under <strong>Security</strong> click <strong>Open Anyway</strong>, then confirm and enter your password. The button is available for about an hour after you try to open the app.<br>On macOS 14 and earlier, right-clicking the app and choosing <strong>Open</strong> works too.</p>
         </div>
       </div>
 
@@ -145,6 +145,21 @@
           <h3>Launch at login · native</h3>
           <p>Built with Swift + SwiftUI: small footprint and low memory use. Launches at login by default and lives quietly in the menu bar without a Dock icon.</p>
         </div>
+        <div class="card feature">
+          <div class="ico">✂️</div>
+          <h3>Screenshots &amp; annotation (macOS 14+)</h3>
+          <p>Press ⌃⌘A to select an area or click a window; add rectangles, arrows, pencil, text, numbers, highlight, pixelate or a solid cover. Copy or save as jpg / png.</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">📜</div>
+          <h3>Scrolling capture (trial)</h3>
+          <p>Select an area, press S and scroll the app below slowly downwards to stitch one tall image. Downwards only; complex pages may not stitch well.</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">📌</div>
+          <h3>Pin · text recognition · timer</h3>
+          <p>Pin a capture on screen; recognise Simplified and Traditional Chinese and English on your Mac; delay 3 / 5 / 10 seconds to catch menus and hover effects.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -159,12 +174,24 @@
         <p>Yes. Click any day in the month view and an input box appears below the calendar — type your task or note and it saves automatically on your Mac. Days with a note show a small teal dot, and hovering reveals the full text. Click Done to close the editor.</p>
       </details>
       <details class="faq">
-        <summary>Why does macOS say the developer cannot be verified on first launch?</summary>
-        <p>The app is not signed or notarized with a paid Apple Developer account ($99/year), so you need to allow it once in System Settings — see “Two-step install” above. After that it opens normally.</p>
+        <summary>Why does macOS say it cannot verify the app on first launch?</summary>
+        <p>There is no paid Apple Developer account ($99/year) behind it: the app is self-signed and not notarized, so you need to allow it once in System Settings — see “Two-step install” above. After that it opens normally; a newly downloaded version has to be allowed again.</p>
+      </details>
+      <details class="faq">
+        <summary>What permission do screenshots need?</summary>
+        <p>Screen Recording (System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording), used only to read what is on screen to make the capture. It is requested the first time you use screenshots; after allowing it, quit and reopen the app. Screenshots need macOS 14 or later. With “Show notification when complete” on, notification permission is requested before the first notification.</p>
+      </details>
+      <details class="faq">
+        <summary>Are my screenshots or recognised text uploaded?</summary>
+        <p>No. Capture, stitching and text recognition all happen on your Mac, and the app does not upload images or recognised text. It goes online only to download calendar (ICS) feeds.</p>
+      </details>
+      <details class="faq">
+        <summary>What if ⌃⌘A clashes with another app?</summary>
+        <p>Some chat and screenshot apps use ⌃⌘A too. In Settings → Screenshot you can record another shortcut or clear it; you can also right-click the menu bar icon → Screenshot.</p>
       </details>
       <details class="faq">
         <summary>Does it support Intel Macs?</summary>
-        <p>The current build is Apple Silicon (arm64) only, for M1/M2/M3/M4 Macs running macOS 13 or later. Intel users need to build from source.</p>
+        <p>The current build is Apple Silicon (arm64) only, for M1/M2/M3/M4 Macs running macOS 13 or later (screenshots need macOS 14 or later). Intel users need to build from source.</p>
       </details>
       <details class="faq">
         <summary>Where are the settings, and how do I quit?</summary>
@@ -184,7 +211,7 @@
       </details>
       <details class="faq">
         <summary>How do I build from source?</summary>
-        <p>You need macOS 13+ and Xcode Command Line Tools. Clone the repo and run <code>./scripts/package-release.sh 1.0.0</code>; the DMG is written to <code>dist/MenubarCalendar.dmg</code>.</p>
+        <p>You need macOS 13+ and Xcode Command Line Tools. Clone the repo and run <code>./scripts/package-release.sh 1.2.0</code>; the DMG is written to <code>dist/MenubarCalendar.dmg</code>.</p>
       </details>
     </div>
   </section>

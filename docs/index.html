@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MenubarCalendar 菜单栏日历 — 中国节气/节假日 · 澳洲公共假期与学校假期</title>
-<meta name="description" content="轻量原生 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期。免费下载，离线可用。">
+<title>MenubarCalendar 菜单栏日历 — 节气/节假日 · 澳洲假期 · 内置截图</title>
+<meta name="description" content="轻量原生 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，内置截图、标注与本机文字识别。免费下载。">
 <link rel="icon" type="image/png" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.1.1">
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.2.0">
 
 <header class="nav">
   <div class="wrap nav-inner">
@@ -31,14 +31,14 @@
     <div class="wrap">
       <img class="hero-icon" src="assets/icon.png" alt="MenubarCalendar 应用图标">
       <h1>菜单栏日历</h1>
-      <p class="sub">轻量原生的 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，一抬眼就能看到。</p>
+      <p class="sub">轻量原生的 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，一抬眼就能看到；现在还内置了截图工具。</p>
       <a class="btn" id="downloadBtn" href="#" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/>
         </svg>
         下载 macOS 版 (.dmg)
       </a>
-      <div class="hero-meta">免费 · v<span id="versionText">1.1.1</span> · macOS 13+ · Apple Silicon（M 系列）· 离线可用</div>
+      <div class="hero-meta">免费 · v<span id="versionText">1.2.0</span> · macOS 13+（截图需 14+）· Apple Silicon（M 系列）· 离线可用</div>
       <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">查看全部版本 / SHA256 校验值</a></div>
     </div>
   </section>
@@ -46,7 +46,7 @@
   <section id="install">
     <div class="wrap">
       <h2>两步安装</h2>
-      <p class="section-sub">应用未经过 Apple 公证（没有 $99/年 的开发者账号），首次打开时系统会拦一下，按下面两步放行即可。</p>
+      <p class="section-sub">应用使用自签名证书，未经过 Apple 公证（没有 $99/年 的开发者账号），首次打开时系统会拦一下，按下面两步放行即可。</p>
 
       <div class="steps">
         <div class="card step">
@@ -84,7 +84,7 @@
             <text x="190" y="116" font-family="-apple-system,Helvetica,Arial" font-size="10" fill="#5f6b7a">系统设置 › 隐私与安全性</text>
             <path d="M318 60v-12m0 0-5 5m5-5 5 5" stroke="#ff9500" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <p>第一次双击 App 会弹出“无法验证开发者”。点「完成」，然后打开 <strong>系统设置 → 隐私与安全性</strong>，在底部点「仍要打开」并输入密码即可。<br>也可以直接右键 App → 打开。</p>
+          <p>第一次双击 App，系统会提示 Apple 无法验证它。点「完成」（不要点「移到废纸篓」），然后打开 <strong>系统设置 → 隐私与安全性</strong>，在下方「安全性」里点「仍要打开」，确认并输入密码。这个按钮在尝试打开后约 1 小时内可用。<br>macOS 14 及更早版本也可以右键 App → 打开。</p>
         </div>
       </div>
 
@@ -145,6 +145,21 @@
           <h3>开机自启 · 原生态</h3>
           <p>Swift + SwiftUI 原生应用，体积小、内存占用低；默认开机自启，无 Dock 图标，安静待在菜单栏。</p>
         </div>
+        <div class="card feature">
+          <div class="ico">✂️</div>
+          <h3>截图与标注（macOS 14+）</h3>
+          <p>按 ⌃⌘A 框选区域或点选窗口；矩形、箭头、画笔、文字、序号、高亮、马赛克和实心遮盖。复制或保存为 jpg / png。</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">📜</div>
+          <h3>滚动截图（试验中）</h3>
+          <p>选好区域后按 S，在下面的应用里慢慢向下滚动，拼成一张长图。只支持向下滚动，复杂页面可能拼不好。</p>
+        </div>
+        <div class="card feature">
+          <div class="ico">📌</div>
+          <h3>钉图 · 文字识别 · 定时</h3>
+          <p>把截图钉在屏幕上；在本机识别简体、繁体中文和英文；定时 3 / 5 / 10 秒截取菜单和悬停效果。</p>
+        </div>
       </div>
     </div>
   </section>
@@ -159,12 +174,24 @@
         <p>可以。点击月视图里的任意日期，下方会出现输入框，写下这天的任务或备注即可自动保存在本机；有备注的日期下方会有一个青绿色小圆点，鼠标悬停能看到完整内容。再次点「完成」收起输入框。</p>
       </details>
       <details class="faq">
-        <summary>为什么第一次打开提示“无法验证开发者”？</summary>
-        <p>应用没有购买 Apple 开发者账号（$99/年）做签名和公证，所以需要你在系统设置里手动放行一次，见上方“两步安装”。放行之后以后都可以正常打开。</p>
+        <summary>为什么第一次打开提示无法验证？</summary>
+        <p>应用没有购买 Apple 开发者账号（$99/年），只用自签名证书签名、没有公证，所以需要你在系统设置里手动放行一次，见上方“两步安装”。之后可以正常打开；下载新版本后需要再放行一次。</p>
+      </details>
+      <details class="faq">
+        <summary>截图需要什么权限？</summary>
+        <p>需要「屏幕录制」权限（系统设置 → 隐私与安全性 → 录屏与系统录音），只用来读取屏幕画面生成截图。第一次使用截图时才会请求，授权后请退出并重新打开应用。截图功能需要 macOS 14 或更高版本。打开“完成后显示通知”时，第一次发通知前会另外请求通知权限。</p>
+      </details>
+      <details class="faq">
+        <summary>截图和识别的文字会上传吗？</summary>
+        <p>不会。截图、拼接和文字识别都在这台 Mac 上完成，应用不上传图片或识别结果。应用联网只是为了下载日历订阅（ICS）数据。</p>
+      </details>
+      <details class="faq">
+        <summary>⌃⌘A 和别的应用冲突怎么办？</summary>
+        <p>一些聊天、截图类应用也用 ⌃⌘A。打开设置 →「截图」，可以录制别的快捷键或清除它；也可以右键菜单栏图标 →「截图」。</p>
       </details>
       <details class="faq">
         <summary>支持 Intel Mac 吗？</summary>
-        <p>当前构建为 Apple Silicon（arm64）版本，适用于 M1/M2/M3/M4 等芯片的 Mac，系统要求 macOS 13 或更高。Intel 机型需要自行用源码编译。</p>
+        <p>当前构建为 Apple Silicon（arm64）版本，适用于 M1/M2/M3/M4 等芯片的 Mac，日历要求 macOS 13 或更高，截图要求 macOS 14 或更高。Intel 机型需要自行用源码编译。</p>
       </details>
       <details class="faq">
         <summary>应用在哪里打开设置？如何退出？</summary>
@@ -184,7 +211,7 @@
       </details>
       <details class="faq">
         <summary>怎么自己从源码构建？</summary>
-        <p>需要 macOS 13+ 与 Xcode Command Line Tools。克隆仓库后执行 <code>./scripts/package-release.sh 1.0.0</code>，构建产物在 <code>dist/MenubarCalendar.dmg</code>。</p>
+        <p>需要 macOS 13+ 与 Xcode Command Line Tools。克隆仓库后执行 <code>./scripts/package-release.sh 1.2.0</code>，构建产物在 <code>dist/MenubarCalendar.dmg</code>。</p>
       </details>
     </div>
   </section>

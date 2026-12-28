@@ -2,7 +2,7 @@
 
 > 下载安装：[GitHub Releases](https://github.com/d680054/menubar-calendar/releases/latest) · 下载页：<https://d680054.github.io/menubar-calendar/>
 
-一个轻量级 macOS 菜单栏日历应用，显示中国节气、中国法定节假日（含调休）和澳大利亚各州公共假期。支持自定义 ICS 订阅源，所有数据本地缓存，离线可用。
+一个轻量级 macOS 菜单栏日历应用，显示中国节气、中国法定节假日（含调休）和澳大利亚各州公共假期。支持自定义 ICS 订阅源，所有数据本地缓存，离线可用。内置截图工具（macOS 14+）：标注、滚动截图、钉图和本机文字识别。
 
 ## 功能特性
 
@@ -15,9 +15,13 @@
 - **侧边栏开关**：快速切换各源的显示/隐藏
 - **自动刷新**：后台定时下载 ICS（每小时/每天/每周可选）
 - **本地缓存**：JSON 持久化，离线可查看已加载数据
-- **设置面板**：澳大利亚州选择、刷新频率、菜单栏显示模式
+- **设置面板**：澳大利亚州选择、刷新频率、菜单栏显示模式、开机自动启动、截图
+- **开机自动启动**：默认开启，可在设置 →「启动」关闭
+- **截图**：选区、标注、定时截图、滚动截图、钉图、文字识别（见下节）
 
-## 截图（macOS 14+，开发中）
+## 截图（macOS 14+）
+
+日历本身支持 macOS 13；截图功能需要 macOS 14 或更高版本，在 macOS 13 上菜单里没有截图项。图片和文字识别都在本机处理，应用不上传任何图片或识别结果。只有第一次使用截图时才请求「屏幕录制」权限，用来读取屏幕画面；打开「完成后显示通知」时，第一次发通知前才请求通知权限。
 
 按快捷键（默认 ⌃⌘A）或右键菜单栏图标 →「截图」。首次使用需在「系统设置 → 隐私与安全性 → 录屏与系统录音」中授权，之后重启应用。
 
@@ -71,14 +75,14 @@
 | C | 复制放大镜下的颜色值 |
 | Option（完成时） | 临时切换边距或窗口阴影 |
 
-快捷键在设置 →「截图」中修改。
+快捷键在设置 →「截图」中修改或清除。默认的 ⌃⌘A 在一些聊天、截图类应用里也是截图键，如有冲突请在这里换一个。
 
 `build-app.sh` 默认用钥匙串里的自签名证书 `MenubarCalendar Local Signing` 签名，使授权在重新构建后保留；可用环境变量 `CODESIGN_IDENTITY` 指定其他证书，找不到时回退到 ad-hoc 签名并给出警告。核心逻辑测试：`./scripts/test.sh`。
 
 ## 技术栈
 
-- Swift + SwiftUI (macOS 13+)
-- AppKit AppDelegate + NSStatusItem + NSPopover（完全控制菜单栏项）
+- Swift + SwiftUI (macOS 13+)；截图使用 ScreenCaptureKit 与 Vision (macOS 14+)
+- AppKit AppDelegate + NSStatusItem + NSPanel（完全控制菜单栏项和弹出面板）
 - 自写轻量 RFC 5545 ICS 解析器（无第三方依赖）
 - 本地 JSON 缓存（`~/Library/Application Support/MenubarCalendar/`）
 
@@ -98,13 +102,13 @@
 
 脚本会：
 1. 使用 SDK 26.5 编译所有 Swift 源码（已验证与 Swift 6.4.2 兼容）
-2. 组装 `.app` bundle（含 Info.plist、ad-hoc 签名）
+2. 组装 `.app` bundle（含 Info.plist），并用本地自签名证书签名（找不到时回退到 ad-hoc）
 3. 输出到 `.build/MenubarCalendar.app`
 
 ### 打包可分发 DMG（GitHub Releases，0 成本）
 
 ```bash
-./scripts/package-release.sh 1.0.0
+./scripts/package-release.sh 1.2.0
 ```
 
 脚本会构建 app（带 `Resources/AppIcon.icns` 图标与版本号），并生成：
@@ -115,8 +119,8 @@
 发布到 GitHub Releases 示例：
 
 ```bash
-gh release create v1.0.0 dist/MenubarCalendar.dmg dist/MenubarCalendar.dmg.sha256 \
-  --title "MenubarCalendar v1.0.0" --notes "Release notes..."
+gh release create v1.2.0 dist/MenubarCalendar.dmg dist/MenubarCalendar.dmg.sha256 \
+  --title "MenubarCalendar v1.2.0" --notes "Release notes..."
 ```
 
 ### GitHub Pages 下载页
@@ -139,7 +143,7 @@ iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
 open .build/MenubarCalendar.app
 ```
 
-应用以 accessory 模式运行（无 Dock 图标），菜单栏会出现 📅 图标。点击图标打开日历面板。
+应用以 accessory 模式运行（无 Dock 图标），菜单栏会出现日期图标。点击图标打开日历面板。
 
 ### 退出后重新启动
 
@@ -153,7 +157,7 @@ open .build/MenubarCalendar.app
 .build/MenubarCalendar.app/Contents/MacOS/MenubarCalendar &
 ```
 
-**未来功能预留**：可添加登录项支持（`SMAppService.mainApp.register()`），让应用开机自动启动。当前 MVP 未实现此功能。
+应用默认开机自动启动（`SMAppService.mainApp`），可在设置 →「启动」关闭。
 
 ### 使用 Xcode 构建（可选）
 
@@ -187,7 +191,9 @@ menubar-calendar/
 │   ├── Localizable.strings    # 中文字符串（可扩展为多语言）
 │   ├── AppIcon.icns           # 应用图标（由 scripts/make-icon.swift 生成）
 │   └── SchoolHolidays/        # 内置的各州学校假期 ICS（由脚本生成）
+├── Tests/                     # 截图的测试（./scripts/test.sh）
 ├── scripts/
+│   ├── test.sh                # 运行测试
 │   ├── build-app.sh           # 无 Xcode 构建脚本
 │   ├── make-icon.swift        # 生成 AppIcon.iconset / .icns
 │   ├── package-release.sh     # 打包可分发 DMG + SHA256
@@ -243,11 +249,11 @@ python3 verify.py
 ### 必须完成
 
 - [ ] **替换 Bundle Identifier**：在 `scripts/build-app.sh` 中修改 `BUNDLE_ID`（当前为 `com.example.menubar-calendar`）
-- [ ] **开发者签名**：使用 Apple Developer 证书签名（非 ad-hoc）
+- [ ] **开发者签名**：使用 Apple Developer 证书签名并公证（目前是本地自签名证书，未公证）
 - [ ] **App Sandbox 启用**：在 Xcode Target Settings → App Sandbox 勾选（网络客户端权限已需要）
 - [ ] **隐私政策 URL**：提供隐私政策页面链接
 - [ ] **保留学校假期数据署名**：设置页与 ICS 中 simplecalendar.com.au 的来源说明（商业再利用条款要求）
-- [ ] **应用图标**：设计 1024x1024 App Icon（当前使用 emoji 📅 作为菜单栏图标）
+- [ ] **应用图标**：确认 1024x1024 App Icon（现有 `Resources/AppIcon.icns`）
 - [ ] **截图**：准备 macOS App Store 所需截图（至少 1 张，建议 3-5 张）
 - [ ] **应用描述**：撰写中英文应用描述、关键词、分类
 
@@ -268,7 +274,9 @@ python3 verify.py
 
 ## 已知限制（MVP）
 
-- 仅支持 macOS 13+（未测试更早版本）
+- 仅支持 macOS 13+（未测试更早版本）；截图需要 macOS 14+
+- 发布版只含 Apple Silicon（arm64）
+- 使用自签名证书、未经 Apple 公证，首次打开需在「系统设置 → 隐私与安全性」放行
 - ICS RRULE 展开上限 500 次出现（防止无限循环）
 - 无农历支持（预留扩展点）
 - 无日程提醒功能
