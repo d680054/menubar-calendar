@@ -13,6 +13,7 @@ struct DisplayCapture {
     var image: CGImage
     /// Stable across restarts, unlike the display ID.
     var uuid: String?
+    var id: CGDirectDisplayID = 0
 }
 
 enum CaptureError: LocalizedError {
@@ -105,7 +106,8 @@ enum CaptureService {
                     configuration.showsCursor = false
                     let image = try await SCScreenshotManager.captureImage(
                         contentFilter: filter, configuration: configuration)
-                    return DisplayCapture(frame: frame, topInset: topInset, image: image, uuid: uuid)
+                    return DisplayCapture(frame: frame, topInset: topInset, image: image, uuid: uuid,
+                                          id: display.displayID)
                 }
             }
             var captures: [DisplayCapture] = []

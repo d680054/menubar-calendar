@@ -26,6 +26,8 @@ final class CaptureSession {
         case pin(Screenshot)
         case recognize(Screenshot)
         case preview(Screenshot)
+        /// The overlay is gone; scroll capture this part of the screen.
+        case scroll(ScrollArea)
         case failed(Error)
     }
 
@@ -75,6 +77,9 @@ final class CaptureSession {
     /// Last known pointer position and the display it is on.
     private(set) var pointer: (point: CGPoint, display: Int)?
     private(set) var copiedColor: String?
+    /// Why something could not be done, shown on the overlay for a moment.
+    private(set) var notice: String?
+    private var noticeGeneration = 0
 
     let displays: [DisplayCapture]
     /// Each display's image with its pixelated versions, shared by screen and export.
@@ -643,6 +648,48 @@ final class CaptureSession {
     func pin() { complete(.pin, option: false) }
     func recognizeText(option: Bool = false) { complete(.recognize, option: option) }
     func openInPreview(option: Bool = false) { complete(.preview, option: option) }
+
+    /// Hands the selected area over to a scrolling capture.
+    func startScrolling() {
+        finishEditing()
+        guard waiting == nil, let rect = state.rect, !state.isDragging, drawing.gesture == nil else { return }
+        if drawing.hasMarks {
+            show(notice: screenshotText("已有标注时不能滚动截图。", "Scrolling capture is not available once you have drawn."))
+            return
+        }
+        let display = displays[state.display]
+        if rect.width < ScrollTuning.minArea.width || rect.height < ScrollTuning.minArea.height {
+            show(notice: screenshotText("选区太小，无法滚动截图。", "The area is too small for scrolling capture."))
+            return
+        }
+        guard let source = SelectionGeometry.streamSource(
+                rect, screenFrame: display.frame,
+                imageWidth: display.image.width, imageHeight: display.image.height) else {
+            finish(.failed(CaptureError.cropFailed))
+            return
+        }
+        let frame = display.frame
+        finish(.scroll(ScrollArea(
+            displayID: display.id, screenFrame: frame,
+            scale: SelectionGeometry.pixelScale(imageWidth: display.image.width, screenWidth: frame.width),
+            rect: CGRect(x: frame.minX + source.rect.minX, y: frame.maxY - source.rect.maxY,
+                         width: source.rect.width, height: source.rect.height),
+            source: source.rect, width: source.width, height: source.height,
+            colorSpace: FrozenImage.colorSpace(of: display.image),
+            region: display.uuid.map { LastRegion(displayUUID: $0, selection: rect, screenFrame: frame) })))
+    }
+
+    private func show(notice text: String) {
+        notice = text
+        noticeGeneration += 1
+        let generation = noticeGeneration
+        redraw()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, generation == self.noticeGeneration else { return }
+            self.notice = nil
+            self.redraw()
+        }
+    }
 
     private func complete(_ action: Action, option: Bool) {
         finishEditing()

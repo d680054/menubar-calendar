@@ -27,6 +27,7 @@ final class SelectionView: NSView {
     private let toolbar = CaptureToolbar()
     private let pinButton = PinButton()
     private let sizeLabel = SizeLabel()
+    private let notice = NSTextField(labelWithString: "")
     private let magnifier: MagnifierView
 
     init(session: CaptureSession, display: Int) {
@@ -90,6 +91,12 @@ final class SelectionView: NSView {
         toolbar.onPreview = { [weak session] in
             session?.openInPreview(option: NSEvent.modifierFlags.contains(.option))
         }
+        toolbar.onScroll = { [weak session] in session?.startScrolling() }
+        notice.isHidden = true
+        notice.alignment = .center
+        notice.textColor = .white
+        notice.drawsBackground = true
+        notice.backgroundColor = NSColor.black.withAlphaComponent(0.8)
         pinButton.onPress = { [weak session] in session?.pin() }
         pinButton.isHidden = true
         sizeLabel.isHidden = true
@@ -100,6 +107,7 @@ final class SelectionView: NSView {
         addSubview(popover)
         addSubview(pinButton)
         addSubview(magnifier)
+        addSubview(notice)
         // The session is still being built; it calls refresh() on first input.
         dim.path = CGPath(rect: bounds, transform: nil)
     }
@@ -149,7 +157,8 @@ final class SelectionView: NSView {
         if let selected {
             sizeLabel.update(size: selected.size, locked: state.ratio != nil)
             toolbar.update(active: session.editing != nil ? .text : session.drawing.tool,
-                           canUndo: session.drawing.document.canUndo)
+                           canUndo: session.drawing.document.canUndo,
+                           canScroll: !session.drawing.hasMarks)
             let origin = SelectionGeometry.toolbarOrigin(
                 selection: selected, toolbar: toolbar.frame.size, container: container)
             toolbar.setFrameOrigin(origin)
@@ -174,6 +183,16 @@ final class SelectionView: NSView {
         popover.isHidden = toolbar.isHidden || target == nil
         pinButton.isHidden = toolbar.isHidden
         sizeLabel.isHidden = selected == nil
+        if let text = session.notice, let selected {
+            notice.stringValue = " \(text) "
+            notice.sizeToFit()
+            notice.setFrameOrigin(CGPoint(
+                x: min(max(selected.midX - notice.frame.width / 2, 0), bounds.width - notice.frame.width),
+                y: min(max(selected.midY, 0), container.maxY - notice.frame.height)))
+            notice.isHidden = false
+        } else {
+            notice.isHidden = true
+        }
         refreshMagnifier(container: container)
     }
 
@@ -417,6 +436,7 @@ final class SelectionView: NSView {
             case "t": session.pin()
             case "o": session.recognizeText()
             case "p": session.openInPreview()
+            case "s": session.startScrolling()
             case "`" where session.drawing.tool != .select: session.choose(.select)
             default: break
             }

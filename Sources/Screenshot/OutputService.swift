@@ -28,14 +28,33 @@ final class OutputService {
 
     /// `completion` gets the written file, or nil if nothing was written.
     func save(_ shot: Screenshot, completion: @escaping (URL?) -> Void) {
+        let format = ScreenshotSettings.shared.format
+        write(ImageExport.data(shot.image, format: format, scale: shot.scale),
+              format: format, scale: shot.scale, completion: completion)
+    }
+
+    /// Save for a tall image: encoded off the main thread.
+    func saveLarge(_ shot: Screenshot, completion: @escaping (URL?) -> Void) {
+        let format = ScreenshotSettings.shared.format
+        let image = shot.image, scale = shot.scale
+        // Holds on to self: the image must be written whoever asked for it.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let data = ImageExport.data(image, format: format, scale: scale)
+            DispatchQueue.main.async {
+                self.write(data, format: format, scale: scale, completion: completion)
+            }
+        }
+    }
+
+    private func write(_ data: Data?, format: ImageFormat, scale: CGFloat,
+                       completion: @escaping (URL?) -> Void) {
         let settings = ScreenshotSettings.shared
-        let format = settings.format
-        guard let data = ImageExport.data(shot.image, format: format, scale: shot.scale) else {
+        guard let data else {
             Self.showError(screenshotText("保存失败", "Save failed"), detail: format.rawValue)
             completion(nil)
             return
         }
-        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: shot.scale)
+        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: scale)
 
         if let folder = settings.saveFolder {
             let url = FileNameRule.unusedURL(in: folder, baseName: name, ext: format.rawValue) {
@@ -122,6 +141,17 @@ final class OutputService {
         alert.informativeText = detail
         alert.addButton(withTitle: screenshotText("保存…", "Save…"))
         alert.addButton(withTitle: screenshotText("关闭", "Close"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// After a scrolling capture was not saved. True to try again.
+    static func offerSaveAgain() -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = screenshotText("滚动截图尚未保存", "The scrolling capture is not saved")
+        alert.informativeText = screenshotText("丢弃后无法找回。", "A discarded capture cannot be recovered.")
+        alert.addButton(withTitle: screenshotText("再次保存…", "Save again…"))
+        alert.addButton(withTitle: screenshotText("丢弃", "Discard"))
         return alert.runModal() == .alertFirstButtonReturn
     }
 

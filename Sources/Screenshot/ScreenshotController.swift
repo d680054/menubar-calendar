@@ -29,6 +29,8 @@ final class ScreenshotController: ObservableObject {
     private let hotKey = HotKey()
     private let output = OutputService()
     private var session: CaptureSession?
+    /// A running scrolling capture; `busy` stays true for it.
+    private var scroll: AnyObject?
     /// True from the shortcut press until the output step is over.
     private var busy = false
     /// True only while waiting for the screen images.
@@ -206,9 +208,70 @@ final class ScreenshotController: ObservableObject {
                 }
                 self.busy = false
             }
+        case .scroll(let area):
+            if #available(macOS 14.0, *) { startScroll(area) } else { busy = false }
         case .failed(let error):
             fail(error)
         }
+    }
+
+    // MARK: Scrolling capture
+
+    @available(macOS 14.0, *)
+    private func startScroll(_ area: ScrollArea) {
+        let session = ScrollSession(area: area, source: ScrollStream(area: area), keys: ScrollHotKeys(),
+                                    log: ScrollSession.logURL)
+        session.onFinish = { [weak self] result in self?.scrollEnded(area, result) }
+        scroll = session
+        session.start()
+    }
+
+    private func scrollEnded(_ area: ScrollArea, _ result: ScrollResult) {
+        scroll = nil
+        guard result.end.keeps else {
+            busy = false
+            return
+        }
+        guard let image = result.image else {
+            OutputService.showError(screenshotText("滚动截图失败", "Scrolling capture failed"),
+                                    detail: result.error ?? screenshotText("没有收到画面。", "No picture was received."))
+            busy = false
+            return
+        }
+        // Say why it stopped by itself.
+        let why: String?
+        switch result.end {
+        case .limit: why = screenshotText("已达到长度上限。", "The length limit was reached.")
+        case .streamError: why = screenshotText("屏幕捕捉中断。", "Screen capture stopped.") + (result.error.map { "\n" + $0 } ?? "")
+        case .displayChange: why = screenshotText("显示器配置发生了变化。", "The display setup changed.")
+        default: why = nil
+        }
+        if let why {
+            OutputService.showError(screenshotText("滚动截图已停止", "Scrolling capture stopped"),
+                                    detail: why + "\n" + screenshotText("已截取的部分将被保存。", "What was captured will be saved."))
+        }
+        saveScroll(Screenshot(image: image, scale: area.scale, rect: area.rect, region: area.region))
+    }
+
+    /// Keeps the image until it is written or the user discards it.
+    private func saveScroll(_ shot: Screenshot) {
+        output.saveLarge(shot) { [weak self] saved in
+            guard let self else { return }
+            if let saved {
+                self.remember(shot)
+                self.completed(file: saved)
+                self.busy = false
+            } else if OutputService.offerSaveAgain() {
+                self.saveScroll(shot)
+            } else {
+                self.busy = false
+            }
+        }
+    }
+
+    /// The app is quitting: give back the keys and the stream.
+    func terminate() {
+        if #available(macOS 14.0, *) { (scroll as? ScrollSession)?.finish(.quit) }
     }
 
     /// Saving something already on screen: a pin, or after a failed action.

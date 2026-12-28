@@ -1046,7 +1046,7 @@ for bounds in [r(0, 0, 1440, 900), r(0, 0, 1512, 950), r(0, 0, 3440, 1440), r(0,
                          CGSize(width: bounds.width, height: bounds.height)] {
                 let selection = r(x, y, size.width, size.height).intersection(bounds)
                 if selection.isEmpty { continue }
-                let barSize = CGSize(width: 548, height: 40)
+                let barSize = CGSize(width: 582, height: 40)
                 let bar = CGRect(origin: G.toolbarOrigin(selection: selection, toolbar: barSize, container: bounds),
                                  size: barSize)
                 for anchor in [bar.minX + 27, bar.midX, bar.maxX - 250] {
@@ -1167,6 +1167,522 @@ do {
 let p3Screen = solid(CGColorSpace.displayP3, 0.5, 0.5, 0.5)
 let p3Out = AnnotationRenderer.export(cropped: p3Screen, crop: r(0, 0, 4, 4), imageHeight: 4, scale: 1, marks: [])!
 expect(p3Out.colorSpace?.name as String?, CGColorSpace.displayP3 as String, "colour space kept")
+
+// MARK: Scrolling capture
+
+struct Seeded: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return state ^ (state >> 29)
+    }
+}
+
+/// A BGRA picture drawn with a top-left origin, in points times `scale`.
+func picture(_ width: Int, _ height: Int, _ scale: Int, _ body: (CGFloat, CGFloat) -> Void) -> [UInt8] {
+    var pixels = [UInt8](repeating: 255, count: width * height * 4)
+    pixels.withUnsafeMutableBytes { bytes in
+        let c = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                          bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                          bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        c.translateBy(x: 0, y: CGFloat(height))
+        c.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+        body(CGFloat(width / scale), CGFloat(height / scale))
+        NSGraphicsContext.current = nil
+    }
+    return pixels
+}
+
+let pageText: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black]
+let pageWords = "the quick brown fox jumps over a lazy dog meeting notes release plan 中文 内容 测试 invoice total build passed"
+    .split(separator: " ").map(String.init)
+
+enum Page: String, CaseIterable {
+    case text, sticky, rowsNumbered, rowsIdentical, blankGaps, hugeGap, tooFast, backAndForth
+    case bounce, cursorBar, video, lazy, subpixel, lateHeader
+    // Part of the area does not scroll with the rest.
+    case sidebar, minimap, fixedBackground
+    // A chat: pictures that load late, header and input box that let what is
+    // behind them show, a small animated picture.
+    case lateImages, translucentBars, animated
+
+    /// Cases that must reach the end of the page.
+    var completes: Bool { ![.rowsIdentical, .blankGaps, .hugeGap, .video, .fixedBackground].contains(self) }
+}
+
+struct ScrollRun {
+    var badRows = 0
+    var height = 0
+    var total = 0
+    var partial = false
+    var stale = 0
+}
+
+func scrollRun(_ kind: Page, scale: Int, seed: UInt64) -> ScrollRun {
+    var random = Seeded(state: seed)
+    let w = 500 * scale, h = 600 * scale, total = h * 5, row = w * 4
+    var page = picture(w, total, scale) { pw, ph in
+        var y: CGFloat = 12, n = 0
+        while y < ph - 30 {
+            n += 1
+            if kind == .rowsIdentical || kind == .rowsNumbered {
+                let text = kind == .rowsIdentical ? "Untitled item — no description" : "Row \(n)  status: ok"
+                NSAttributedString(string: text, attributes: pageText).draw(at: CGPoint(x: 20, y: y))
+                NSColor.gray.setFill()
+                NSRect(x: 0, y: y + 24, width: pw, height: 1).fill()
+                y += 32
+            } else {
+                let line = (0..<Int.random(in: 3...14, using: &random))
+                    .map { _ in pageWords.randomElement(using: &random)! }.joined(separator: " ")
+                NSAttributedString(string: line, attributes: pageText).draw(at: CGPoint(x: 20, y: y))
+                y += 22
+                if Int.random(in: 0..<8, using: &random) == 0 { y += CGFloat.random(in: 20...80, using: &random) }
+                let view = CGFloat(h / scale)
+                if kind == .blankGaps && Int.random(in: 0..<12, using: &random) == 0 { y += view * 0.55 }
+                if kind == .hugeGap && Int.random(in: 0..<12, using: &random) == 0 { y += view * 1.3 }
+            }
+        }
+    }
+    let head = kind == .sticky || kind == .lateHeader ? 50 * scale : 0
+    let foot = kind == .sticky ? 36 * scale : 0
+    func band(_ height: Int, _ grey: CGFloat, _ text: String) -> [UInt8] {
+        picture(w, height, scale) { pw, ph in
+            NSColor(white: grey, alpha: 1).setFill()
+            NSRect(x: 0, y: 0, width: pw, height: ph).fill()
+            NSAttributedString(string: text, attributes: pageText).draw(at: CGPoint(x: 20, y: 8))
+        }
+    }
+    let header = head > 0 ? band(head, 0.85, "Sticky title bar   Home  Docs  Help") : []
+    let footer = foot > 0 ? band(foot, 0.9, "Type a message…") : []
+    let original = page
+    let bottom = total - h
+    let headerBar = kind == .translucentBars ? band(44 * scale, 0.85, "Release room (5)   members   search") : []
+    let footerBar = kind == .translucentBars ? band(52 * scale, 0.9, "Type a message…   send") : []
+    // A fixed pane at the left; a narrow map at the right, at an eighth of the speed.
+    let pane = kind == .sidebar ? 120 * scale : 0
+    let map = kind == .minimap ? 50 * scale : 0
+    let mapStart = w - 20 * scale - map
+    let side = pane > 0 ? picture(pane, h, scale) { pw, ph in
+        NSColor(white: 0.93, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: pw, height: ph).fill()
+        for i in 0..<12 {
+            NSAttributedString(string: "Folder \(i)", attributes: pageText).draw(at: CGPoint(x: 10, y: CGFloat(10 + i * 30)))
+        }
+    } : []
+    var loaded = false
+
+    let pictures = kind == .lateImages ? [h * 9 / 10, h * 22 / 10, h * 37 / 10] : []
+    let pictureHeight = h / 4
+    var seenAt: [Int: Int] = [:]
+    func paint(_ top: Int, _ value: (Int, Int) -> Int) {
+        for py in top..<top + pictureHeight {
+            for px in 40 * scale..<w * 2 / 3 {
+                let v = UInt8(truncatingIfNeeded: value(px / scale, py / scale))
+                for c in 0..<3 { page[py * row + px * 4 + c] = v }
+            }
+        }
+    }
+
+    for top in pictures { paint(top) { _, _ in 210 } }
+    let boxed = page
+
+    func fill(_ pixels: inout [UInt8], _ x: Range<Int>, _ y: Range<Int>, _ value: (Int, Int) -> Int) {
+        for py in y {
+            for px in x {
+                let v = UInt8(truncatingIfNeeded: value(px, py))
+                pixels[py * row + px * 4] = v
+                pixels[py * row + px * 4 + 1] = v
+                pixels[py * row + px * 4 + 2] = v
+            }
+        }
+    }
+    func frame(_ y: Int, _ tick: Int, between: Bool) -> ScrollFrame {
+        var p = [UInt8](repeating: 255, count: h * row)
+        for line in 0..<h where line + y >= 0 && line + y < total {
+            p.replaceSubrange(line * row..<(line + 1) * row, with: page[(line + y) * row..<(line + y + 1) * row])
+        }
+        // A position between pixels blends neighbouring rows.
+        if between { for i in 0..<(h - 1) * row { p[i] = UInt8((Int(p[i]) + Int(p[i + row])) / 2) } }
+        if head > 0 && (kind == .sticky || y > h / 2) { p.replaceSubrange(0..<head * row, with: header) }
+        if foot > 0 { p.replaceSubrange((h - foot) * row..<h * row, with: footer) }
+        // Bars that let the page behind show through.
+        if kind == .translucentBars {
+            for (top, bar) in [(0, headerBar), (h - footerBar.count / row, footerBar)] {
+                for i in 0..<bar.count where i % 4 != 3 {
+                    p[top * row + i] = UInt8((Int(bar[i]) * 8 + Int(p[top * row + i]) * 2) / 10)
+                }
+            }
+        }
+        if kind == .animated {
+            let side = 18 * scale
+            for start in [h * 6 / 10, h * 19 / 10, h * 33 / 10] where start - y >= 0 && start - y + side < h {
+                fill(&p, 300 * scale..<300 * scale + side, start - y..<start - y + side) { x, line in
+                    (x / (3 * scale) + line / (3 * scale) + tick) % 3 * 100
+                }
+            }
+        }
+        if pane > 0 {
+            for line in 0..<h {
+                p.replaceSubrange(line * row..<line * row + pane * 4, with: side[line * pane * 4..<(line + 1) * pane * 4])
+            }
+        }
+        if map > 0 {
+            fill(&p, mapStart..<mapStart + map, 0..<h) { x, line in
+                let n = (line + max(0, y) / 8) / (2 * scale)
+                return (n * 7919 + x / (3 * scale) * 104729) % 13 < 6 ? 90 : 245
+            }
+        }
+        // Stripes behind the text that stay where they are.
+        if kind == .fixedBackground {
+            for line in 0..<h {
+                for x in 0..<w where p[line * row + x * 4 + 1] > 250 && (x + line) / (23 * scale) % 2 == 0 {
+                    for c in 0..<3 { p[line * row + x * 4 + c] = 215 }
+                }
+            }
+        }
+        if kind == .cursorBar {
+            if tick % 2 == 0 { fill(&p, 200 * scale..<202 * scale, h / 3..<h / 3 + 18 * scale) { _, _ in 0 } }
+            let thumb = max(0, min(y, bottom)) * (h - h / 6) / bottom
+            fill(&p, w - 10 * scale..<w - 3 * scale, thumb..<thumb + h / 6) { _, _ in 120 }
+        }
+        if kind == .video { fill(&p, w / 3..<w / 3 + w / 4, h / 2..<h / 2 + h / 5) { x, y in x * 7 + y * 3 + tick * 53 } }
+        return p.withUnsafeBytes {
+            ScrollFrame(bgra: $0.baseAddress!, width: w, height: h, bytesPerRow: row, scale: CGFloat(scale))
+        }
+    }
+
+    var canvas = ScrollCanvas(first: frame(0, 0, between: false), scale: CGFloat(scale))
+    var y = 0, tick = 0, good = 0, stuck = 0, refused = 0
+    func feed(_ new: Int, between: Bool = false) {
+        tick += 1
+        y = new
+        for top in pictures where top < y + h && top + pictureHeight > y {
+            if seenAt[top] == nil { seenAt[top] = tick }
+            if tick - seenAt[top]! == 3 { paint(top) { x, line in x + line * 3 } }
+        }
+        if kind == .lazy && !loaded && y > h {     // an image arrives low in the view
+            loaded = true
+            fill(&page, w / 8..<w / 2, y + h * 3 / 4..<y + h * 3 / 4 + h / 8) { x, y in x / 3 + y / 2 }
+        }
+        if case .unsure = canvas.add(frame(y, tick, between: between)) { refused += 1 }
+    }
+    while y < bottom && stuck < 6 {
+        let before = refused
+        let step = Int.random(in: 4...(h * 2 / 5), using: &random)
+        if kind == .tooFast && Int.random(in: 0..<6, using: &random) == 0 {
+            let back = y
+            feed(min(bottom, y + h * 13 / 10))
+            feed(min(bottom, back + h / 6))
+        } else if kind == .backAndForth && Int.random(in: 0..<4, using: &random) == 0 {
+            feed(max(0, y - step))
+            feed(min(bottom, y + step + step / 2))
+        } else if kind == .subpixel && Int.random(in: 0..<3, using: &random) == 0 {
+            feed(min(bottom, y + step), between: true)
+        } else {
+            feed(min(bottom, y + step))
+        }
+        // Told to scroll back, the user goes near the last good place.
+        if refused > before {
+            stuck += 1
+            feed(min(bottom, good + h / 10))
+            if refused > before + 1 { feed(good) } else { good = y }
+        } else {
+            good = y
+            stuck = 0
+        }
+    }
+    if kind == .bounce { for over in [h / 12, h / 6, h / 10, h / 30, 0] { feed(bottom + over) } }
+    feed(y)
+
+    let image = canvas.image(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!
+    let out = [UInt8](image.dataProvider!.data! as Data)
+    var run = ScrollRun(height: image.height, total: total)
+    run.partial = canvas.partial
+    let compared = w - 20 * scale
+    func differs(_ line: Int, _ source: [UInt8], _ sourceLine: Int) -> Bool {
+        var n = 0
+        for x in pane..<(map > 0 ? mapStart : compared) where abs(Int(out[line * row + x * 4 + 1]) - Int(source[sourceLine * row + x * 4 + 1])) > 12 {
+            n += 1
+        }
+        return n > 6 * scale
+    }
+    if kind == .fixedBackground {
+        // There is no true page to compare with: nothing at all may be added.
+        run.badRows = image.height - h
+        return run
+    }
+    // The fixed pane of the first view is left as it was.
+    if pane > 0 {
+        for line in 0..<h where out[line * row..<line * row + pane * 4] != side[line * pane * 4..<(line + 1) * pane * 4] {
+            run.badRows += 1
+        }
+    }
+    for line in 0..<min(image.height, total) {
+        if kind == .translucentBars && (line < 44 * scale || line >= image.height - 52 * scale) { continue }
+        if kind == .animated && [h * 6 / 10, h * 19 / 10, h * 33 / 10].contains(where: { line >= $0 && line < $0 + 18 * scale }) { continue }
+        if head > 0 && kind == .sticky && line < head { if differs(line, header, line) { run.badRows += 1 } }
+        else if foot > 0 && line >= image.height - foot {
+            if differs(line, footer, line - (image.height - foot)) { run.badRows += 1 }
+        } else if differs(line, page, line) {
+            // Content that loaded late may be kept as first seen.
+            if kind == .lateImages && !differs(line, boxed, line) {
+                run.stale += 1      // still the grey box: old, not wrong
+            } else if kind != .lazy || differs(line, original, line) { run.badRows += 1 }
+        }
+    }
+    if image.height > total { run.badRows += image.height - total }
+    return run
+}
+
+for scale in [1, 2] {
+    for kind in Page.allCases {
+        let run = scrollRun(kind, scale: scale, seed: 7)
+        // A moving picture inside the page cannot match the still truth.
+        let allowed = kind == .video ? 600 * scale : 0
+        expect(run.badRows <= allowed, true, "scroll \(kind) \(scale)x: no wrong joins (\(run.badRows) bad rows)")
+        if kind == .sidebar || kind == .minimap {
+            expect(run.partial, true, "scroll \(kind) \(scale)x: says part does not scroll")
+        } else if kind == .text {
+            expect(run.partial, false, "scroll \(kind) \(scale)x: all of it scrolls")
+        }
+        // A picture passed in one big step, on screen once, may stay a box.
+        expect(run.stale <= 150 * scale, true, "scroll \(kind) \(scale)x: at most one picture left as a box (\(run.stale))")
+        if kind.completes {
+            expect(run.height, run.total, "scroll \(kind) \(scale)x: reaches the end")
+        }
+    }
+}
+
+// A frame of horizontal bars, `offset` rows down an endless irregular page.
+func bars(_ offset: Int, width: Int = 200, height: Int = 300) -> ScrollFrame {
+    var p = [UInt8](repeating: 255, count: width * height * 4)
+    for y in 0..<height {
+        var g = Seeded(state: UInt64(y + offset))
+        for _ in 0..<3 { _ = g.next() }
+        for x in 0..<width where (g.next() >> 7) & 1 == 1 {
+            for c in 0..<3 { p[(y * width + x) * 4 + c] = 0 }
+        }
+    }
+    return p.withUnsafeBytes {
+        ScrollFrame(bgra: $0.baseAddress!, width: width, height: height, bytesPerRow: width * 4, scale: 1)
+    }
+}
+
+do {
+    expect(ScrollTuning.maxRows(width: 1000), 65_500, "height limit")
+    expect(ScrollTuning.maxRows(width: 3000), 33_333, "pixel limit")
+    var canvas = ScrollCanvas(first: bars(0), scale: 1, maxRows: 500)
+    expect(canvas.add(bars(100)), .added(changed: 250, atLimit: false), "below the limit")
+    expect(canvas.height, 400, "height grows by the shift")
+    expect(canvas.add(bars(200)), .added(changed: 350, atLimit: true), "limit reached")
+    expect(canvas.height, 500, "never past the limit")
+    _ = canvas.add(bars(300))
+    expect([canvas.height, canvas.store.count], [500, 500], "nothing added after the limit")
+    expect(canvas.add(bars(5000)), .unsure(.noFit), "an unrelated frame adds nothing")
+
+    // Padded rows are read correctly.
+    let tight = bars(0, width: 100, height: 120)
+    var padded = [UInt8](repeating: 7, count: (100 * 4 + 48) * 120)
+    for y in 0..<120 { padded.replaceSubrange(y * 448..<y * 448 + 400, with: tight.bgra[y * 400..<(y + 1) * 400]) }
+    let read = padded.withUnsafeBytes {
+        ScrollFrame(bgra: $0.baseAddress!, width: 100, height: 120, bytesPerRow: 448, scale: 1)
+    }
+    expect(read.bgra == tight.bgra && read.rows.grey == tight.rows.grey, true, "row padding dropped")
+
+    var preview = ScrollPreview(sourceWidth: 200, width: 100)
+    var small = ScrollCanvas(first: bars(0), scale: 1)
+    preview.update(from: small, changed: 0)
+    expect([preview.width, preview.height], [100, 150], "preview size")
+    if case .added(let changed, _) = small.add(bars(60)) { preview.update(from: small, changed: changed) }
+    expect(preview.height, small.store.count / 2, "preview follows")
+    expect(preview.tail(rows: 40, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)?.height, 40, "preview tail")
+}
+
+do {
+    // A list scrolling inside a still page, too narrow to be trusted.
+    func inset(_ offset: Int, width list: Int) -> ScrollFrame {
+        let still = bars(9000, width: 200), moving = bars(offset, width: 200)
+        var p = still.bgra
+        for y in 0..<300 { p.replaceSubrange(y * 800..<y * 800 + list * 4, with: moving.bgra[y * 800..<y * 800 + list * 4]) }
+        return p.withUnsafeBytes {
+            ScrollFrame(bgra: $0.baseAddress!, width: 200, height: 300, bytesPerRow: 800, scale: 1)
+        }
+    }
+    var narrow = ScrollCanvas(first: inset(0, width: 48), scale: 1)
+    expect(narrow.add(inset(60, width: 48)), .unsure(.noFit), "a narrow moving part adds nothing")
+    var wide = ScrollCanvas(first: inset(0, width: 128), scale: 1)
+    expect(wide.add(inset(60, width: 128)), .added(changed: 210, atLimit: false), "a wide moving part is followed")
+    // Plenty of detail that does not fit is not called a lack of detail.
+    var double = ScrollCanvas(first: bars(0, width: 400, height: 600), scale: 2)
+    expect(double.add(bars(5000, width: 400, height: 600)), .unsure(.noFit), "unrelated frame at 2x")
+}
+
+// Chat cases, at both scales, checked frame by frame.
+for scale in [1, 2] {
+    let w = 400 * scale, h = 500 * scale, row = w * 4
+    // A page whose lines are all different.
+    func page(_ lines: Int, seed: UInt64) -> [UInt8] {
+        picture(w, lines, scale) { pw, ph in
+            var random = Seeded(state: seed), y: CGFloat = 6
+            while y < ph - 16 {
+                let line = (0..<Int.random(in: 3...9, using: &random)).map { _ in pageWords.randomElement(using: &random)! }
+                NSAttributedString(string: line.joined(separator: " "), attributes: pageText).draw(at: CGPoint(x: 20, y: y))
+                y += 22
+            }
+        }
+    }
+    let long = page(h * 3, seed: 21)
+    func view(_ source: [UInt8], _ y: Int) -> [UInt8] { Array(source[y * row..<(y + h) * row]) }
+    func frame(_ p: [UInt8]) -> ScrollFrame {
+        p.withUnsafeBytes { ScrollFrame(bgra: $0.baseAddress!, width: w, height: h, bytesPerRow: row, scale: CGFloat(scale)) }
+    }
+    func box(_ p: inout [UInt8], _ lines: Range<Int>, _ value: (Int, Int) -> Int) {
+        for y in lines {
+            for x in 40 * scale..<250 * scale {
+                for c in 0..<3 { p[y * row + x * 4 + c] = UInt8(truncatingIfNeeded: value(x / scale, y / scale)) }
+            }
+        }
+    }
+    func output(_ canvas: ScrollCanvas) -> [UInt8] {
+        var copy = canvas
+        return [UInt8](copy.image(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!.dataProvider!.data! as Data)
+    }
+    let shift = 40 * scale
+
+    // A picture loads between two frames, with and without movement.
+    var waiting = long
+    box(&waiting, 200 * scale..<310 * scale) { _, _ in 210 }
+    var loaded = long
+    box(&loaded, 200 * scale..<310 * scale) { x, y in x + y * 3 }
+    for moved in [0, shift] {
+        var canvas = ScrollCanvas(first: frame(view(waiting, 0)), scale: CGFloat(scale))
+        _ = canvas.add(frame(view(waiting, shift)))
+        let step = canvas.add(frame(view(loaded, shift + moved)))
+        if case .added = step {} else { expect("\(step)", "added", "late picture \(scale)x, moved \(moved)") }
+        let out = output(canvas)
+        expect(out.count / row, h + shift + moved, "late picture \(scale)x: height, moved \(moved)")
+        expect(out == Array(loaded[0..<out.count]), true, "late picture \(scale)x: newer pixels, moved \(moved)")
+    }
+
+    // Most of the view changed: too little around the block to trust.
+    var buried = long
+    box(&buried, 50 * scale..<470 * scale) { x, y in x * 5 + y * 7 }
+    var thin = ScrollCanvas(first: frame(view(long, 0)), scale: CGFloat(scale))
+    expect(thin.add(frame(view(buried, shift))), .unsure(.noFit), "block with little around it \(scale)x")
+
+    // A picture that takes no room until it loads pushes the rest down.
+    func pushed(at line: Int) -> [UInt8] {
+        var picture = [UInt8](repeating: 255, count: 90 * scale * row)
+        box(&picture, 0..<90 * scale) { x, y in x + y * 3 }
+        var all: [UInt8] = Array(long[0..<line * row])
+        all += picture
+        all += long[(line * row)...]
+        return all
+    }
+    // Low in the view: the part above ties it to what is there.
+    let low = pushed(at: 350 * scale)
+    var moved = ScrollCanvas(first: frame(view(long, 0)), scale: CGFloat(scale))
+    _ = moved.add(frame(view(low, shift)))
+    let tied = output(moved)
+    expect(tied == Array(low[0..<tied.count]), true, "layout moved low \(scale)x: no wrong join")
+    expect(tied.count / row, h + shift, "layout moved low \(scale)x: joined")
+    // Near the top: nothing to tie to.
+    var high = ScrollCanvas(first: frame(view(long, 0)), scale: CGFloat(scale))
+    let step = high.add(frame(view(pushed(at: shift + 20 * scale), shift)))
+    if case .added = step {
+        let out = output(high)
+        expect(out == Array(pushed(at: shift + 20 * scale)[0..<out.count]), true, "layout moved high \(scale)x: no wrong join")
+        expect("\(step)", "unsure", "layout moved high \(scale)x: refused")
+    }
+
+    // The same lines every 100 points: two shifts are equally good.
+    let tile = page(100 * scale, seed: 3)
+    let repeated = Array((0..<12).flatMap { _ in tile })
+    var twice = ScrollCanvas(first: frame(view(repeated, 0)), scale: CGFloat(scale))
+    expect(twice.add(frame(view(repeated, shift))), .unsure(.ambiguous), "two equally good shifts \(scale)x")
+}
+
+do {
+    for end in ScrollEnd.allCases {
+        let lifecycle = ScrollLifecycle()
+        var released: [String] = []
+        lifecycle.hold { released.append("windows") }
+        lifecycle.hold { released.append("stream") }
+        lifecycle.hold { released.append("keys") }
+        expect([lifecycle.finish(end), lifecycle.finish(.done), lifecycle.finish(end)], [true, false, false],
+               "\(end): finishes once")
+        expect(released, ["keys", "stream", "windows"], "\(end): everything given back once, keys first")
+        lifecycle.hold { released.append("late") }
+        expect(released.last, "late", "\(end): a late resource is given back at once")
+        expect(end.keeps, end != .cancel && end != .quit, "\(end): keeps")
+    }
+    var dropped = 0
+    do { let lifecycle = ScrollLifecycle(); lifecycle.hold { dropped += 1 } }
+    expect(dropped, 1, "a dropped session still releases")
+
+    var done: [Int] = []
+    let gate = DispatchSemaphore(value: 0), started = DispatchSemaphore(value: 0)
+    let box = ScrollMailbox<Int> { n in
+        done.append(n)
+        if n == 1 { started.signal(); gate.wait() }
+    }
+    box.submit(1)
+    started.wait()
+    (2...5).forEach(box.submit)
+    var replaced = -1
+    box.close(discard: false) { replaced = $0 }
+    box.submit(6)
+    gate.signal()
+    box.wait()
+    expect(done, [1, 5], "one match at a time, newest waiting frame only, late ignored")
+    expect(replaced, 3, "replaced frames counted")
+
+    var summary = ScrollSummary()
+    summary.started = 100
+    summary.note(.unsure(.noFit), at: 101, milliseconds: 4)
+    summary.note(.unsure(.ambiguous), at: 102, milliseconds: 9)
+    summary.note(.added(changed: 0, atLimit: false), at: 103.5, milliseconds: 2)
+    summary.note(.still, at: 104, milliseconds: 3)
+    summary.close(.done, at: 110)
+    expect([summary.seen, summary.accepted, summary.still], [4, 1, 1], "summary counts")
+    expect(summary.refused, ["noFit": 1, "ambiguous": 1], "refusal reasons")
+    expect([summary.longestPause, summary.seconds, summary.matchMsMax], [2.5, 10, 9], "pause and times")
+
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("scroll-log-\(UUID().uuidString)/log.json")
+    for i in 0..<25 {
+        summary.width = i
+        try! ScrollLog.append(summary, to: url)
+    }
+    let kept = try! JSONDecoder().decode([ScrollSummary].self, from: Data(contentsOf: url))
+    expect([kept.count, kept.first!.width, kept.last!.width], [20, 5, 24], "log keeps the newest twenty")
+    let entry = (try! JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [[String: Any]])[0]
+    expect(entry.filter { $0.value is String }.map(\.key), ["ended"], "only numbers and the end reason")
+    try! FileManager.default.removeItem(at: url.deletingLastPathComponent())
+}
+
+do {
+    let one = G.streamSource(r(10, 20, 100, 50), screenFrame: primary, imageWidth: 1440, imageHeight: 900)!
+    expect(one.rect, r(10, 830, 100, 50), "stream rect 1x")
+    expect([one.width, one.height], [100, 50], "stream size 1x")
+    let two = G.streamSource(r(10.3, 20.3, 100, 50), screenFrame: primary, imageWidth: 2880, imageHeight: 1800)!
+    expect(two.rect, r(10, 829.5, 100.5, 50.5), "stream rect 2x on whole pixels")
+    expect([two.width, two.height], [201, 101], "stream size 2x")
+    let l = G.streamSource(r(-1900, -90, 100, 50), screenFrame: left, imageWidth: 1920, imageHeight: 1080)!
+    expect(l.rect, r(20, 1020, 100, 50), "display left of the primary")
+    let u = G.streamSource(r(110, 1570, 40, 50), screenFrame: above, imageWidth: 2560, imageHeight: 1440)!
+    expect(u.rect, r(10, 0, 40, 50), "display above the primary")
+    expect([u.width, u.height], [80, 100], "pixels on the 2x display above")
+
+    let bar = CGSize(width: 196, height: 440), screen = r(0, 0, 1440, 875)
+    for (name, area, outside) in [("right", r(100, 300, 600, 500), true), ("left", r(900, 300, 530, 500), true),
+                                  ("below", r(20, 500, 1400, 370), false), ("full", screen, false),
+                                  ("tiny corner", r(1360, 0, 80, 120), true)] {
+        let frame = CGRect(origin: G.barOrigin(area: area, bar: bar, container: screen), size: bar)
+        expect(screen.contains(frame), true, "bar \(name) on the display")
+        if outside { expect(frame.intersects(area), false, "bar \(name) outside the area") }
+    }
+}
 
 print("\(checks) checks, \(failures) failures")
 exit(failures == 0 ? 0 : 1)

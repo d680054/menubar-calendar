@@ -46,6 +46,37 @@ enum SelectionGeometry {
         return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 
+    /// What a stream captures for a selection: the display's own rect in
+    /// points from its top left, on whole pixels, and its size in pixels, so
+    /// nothing is resampled.
+    static func streamSource(_ selection: CGRect, screenFrame: CGRect, imageWidth: Int,
+                             imageHeight: Int) -> (rect: CGRect, width: Int, height: Int)? {
+        guard let crop = pixelCrop(selection, screenFrame: screenFrame,
+                                   imageWidth: imageWidth, imageHeight: imageHeight) else { return nil }
+        let scale = pixelScale(imageWidth: imageWidth, screenWidth: screenFrame.width)
+        return (CGRect(x: crop.minX / scale, y: crop.minY / scale,
+                       width: crop.width / scale, height: crop.height / scale),
+                Int(crop.width), Int(crop.height))
+    }
+
+    /// The scrolling capture's control bar: beside the area where it fits
+    /// (right, left, below, above), else inside its top right corner.
+    static func barOrigin(area: CGRect, bar: CGSize, container: CGRect, gap: CGFloat = 12) -> CGPoint {
+        func clamped(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(max(p.x, container.minX), container.maxX - bar.width),
+                    y: min(max(p.y, container.minY), container.maxY - bar.height))
+        }
+        let top = area.maxY - bar.height
+        let outside = [
+            CGPoint(x: area.maxX + gap, y: top),
+            CGPoint(x: area.minX - gap - bar.width, y: top),
+            CGPoint(x: area.maxX - bar.width, y: area.minY - gap - bar.height),
+            CGPoint(x: area.maxX - bar.width, y: area.maxY + gap)
+        ].map(clamped)
+        return outside.first { !CGRect(origin: $0, size: bar).intersects(area) }
+            ?? clamped(CGPoint(x: area.maxX - gap - bar.width, y: top - gap))
+    }
+
     /// Toolbar origin in view-local points: below the selection, else above it,
     /// else inside its bottom edge. Right-aligned and kept inside `container`.
     static func toolbarOrigin(selection: CGRect, toolbar: CGSize, container: CGRect,

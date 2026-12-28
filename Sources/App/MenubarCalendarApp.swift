@@ -462,6 +462,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { ScreenshotController.shared.terminate() }
+    }
+
     func applyLaunchAtLogin() {
         guard #available(macOS 13.0, *) else { return }
         let enabled = UserDefaults.standard.bool(forKey: "launchAtLogin")

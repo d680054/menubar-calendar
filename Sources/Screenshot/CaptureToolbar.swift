@@ -17,6 +17,8 @@ final class CaptureToolbar: NSView {
     var onCopy: (() -> Void)?
     var onRecognize: (() -> Void)?
     var onPreview: (() -> Void)?
+    var onScroll: (() -> Void)?
+    private var scroll: NSButton!
 
     private static let step: CGFloat = 34
     private var tools: [(MarkTool, NSButton)] = []
@@ -75,6 +77,7 @@ final class CaptureToolbar: NSView {
         add("xmark", "取消", "Cancel", #selector(cancelPressed)).contentTintColor = .systemRed
         _ = add("text.viewfinder", "识别文字 (O)", "Recognise text (O)", #selector(recognizePressed))
         _ = add("macwindow", "用预览打开 (P)", "Open in Preview (P)", #selector(previewPressed))
+        scroll = add("arrow.up.and.down.square", "滚动截图 (S)", "Scrolling capture (S)", #selector(scrollPressed))
         _ = add("square.and.arrow.down", "保存 (⌘S)", "Save (⌘S)", #selector(savePressed))
         _ = add("doc.on.doc", "复制 (回车)", "Copy (Return)", #selector(copyPressed))
         setFrameSize(CGSize(width: x + 10, height: 40))
@@ -100,7 +103,10 @@ final class CaptureToolbar: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func update(active: MarkTool, canUndo: Bool) {
+    func update(active: MarkTool, canUndo: Bool, canScroll: Bool = true) {
+        scroll.isEnabled = canScroll
+        scroll.toolTip = canScroll ? screenshotText("滚动截图 (S)", "Scrolling capture (S)")
+            : screenshotText("已有标注时不能滚动截图", "Scrolling capture is not available once you have drawn")
         for (tool, button) in tools {
             button.contentTintColor = tool == active ? .systemBlue : .black
         }
@@ -126,6 +132,7 @@ final class CaptureToolbar: NSView {
     @objc private func copyPressed() { onCopy?() }
     @objc private func recognizePressed() { onRecognize?() }
     @objc private func previewPressed() { onPreview?() }
+    @objc private func scrollPressed() { onScroll?() }
 }
 
 /// The round button by the selection's top right corner.
