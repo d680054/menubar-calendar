@@ -13,6 +13,8 @@ class PassiveView: NSView {
 final class AnnotationView: PassiveView {
     private var marks: [Annotation] = []
     private var clip = CGRect.zero
+    /// This display's captured image, for pixelated areas.
+    var frozen: FrozenImage?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -34,6 +36,15 @@ final class AnnotationView: PassiveView {
         for mark in new where !marks.contains(mark) {
             dirty = dirty.union(AnnotationGeometry.paintedBounds(mark))
         }
+        // Darkening covers the whole selection.
+        if marks.filter({ $0.tool == .highlight }) != new.filter({ $0.tool == .highlight }) {
+            dirty = dirty.union(newClip)
+        }
+        // Removing a marker renumbers the ones after it.
+        let before = AnnotationGeometry.numbers(marks), after = AnnotationGeometry.numbers(new)
+        for mark in new where before[mark.id] != after[mark.id] {
+            dirty = dirty.union(AnnotationGeometry.paintedBounds(mark))
+        }
         // Same marks in a new order.
         if dirty.isNull, new != marks { dirty = bounds }
         marks = new
@@ -45,9 +56,7 @@ final class AnnotationView: PassiveView {
         guard !marks.isEmpty, let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.clip(to: clip)
-        AnnotationRenderer.draw(marks.filter {
-            AnnotationGeometry.paintedBounds($0).intersects(dirtyRect)
-        }, in: context)
+        AnnotationRenderer.draw(marks, in: context, area: clip, frozen: frozen, dirty: dirtyRect)
         context.restoreGState()
     }
 }

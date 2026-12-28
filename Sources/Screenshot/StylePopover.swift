@@ -1,6 +1,6 @@
 //
 //  StylePopover.swift
-//  Size slider and the eight colours, shown under the active tool.
+//  Size slider and, where the tool has one, the eight colours.
 //
 
 import AppKit
@@ -87,6 +87,8 @@ final class StylePopover: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(tool: MarkTool, style: MarkStyle) {
+        setFrameSize(CGSize(width: tool.hasColor ? 250 : 140, height: 52))
+        swatches.forEach { $0.isHidden = !tool.hasColor }
         slider.minValue = Double(tool.sizeRange.lowerBound)
         slider.maxValue = Double(tool.sizeRange.upperBound)
         slider.doubleValue = Double(style.size)

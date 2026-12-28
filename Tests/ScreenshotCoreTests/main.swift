@@ -2,7 +2,7 @@
 //  Assertion runner for Sources/ScreenshotCore (run with scripts/test.sh).
 //
 
-import Foundation
+import AppKit
 import CoreGraphics
 import ImageIO
 
@@ -560,6 +560,294 @@ for scale in [1, 2] {
         expect(letter.redCount((midX + 1)..<(x1 + 1), midY..<(y1 + 1)) > 0, true, "\(scale)x L foot bottom right")
     }
 }
+
+// MARK: Phase 4
+
+/// RGB of every pixel, read in the image's own colour space.
+struct Raw {
+    let width: Int, height: Int
+    var data: [UInt8]
+    init(_ image: CGImage) {
+        width = image.width
+        height = image.height
+        data = [UInt8](repeating: 0, count: width * height * 4)
+        let w = width, h = height
+        data.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                      space: FrozenImage.colorSpace(of: image),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                .draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+    }
+    subscript(x: Int, y: Int) -> [Int] {
+        let i = (y * width + x) * 4
+        return [Int(data[i]), Int(data[i + 1]), Int(data[i + 2]), Int(data[i + 3])]
+    }
+}
+
+/// Every pixel different from its neighbours, so any leak is visible.
+func noise(_ width: Int, _ height: Int, space name: CFString) -> CGImage {
+    var state: UInt32 = 12345
+    var data = [UInt8](repeating: 255, count: width * height * 4)
+    for i in 0..<data.count where i % 4 != 3 {
+        state = state &* 1103515245 &+ 12345
+        data[i] = UInt8(truncatingIfNeeded: state >> 16)
+    }
+    return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                   space: CGColorSpace(name: name)!,
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                   provider: CGDataProvider(data: Data(data) as CFData)!, decode: nil,
+                   shouldInterpolate: false, intent: .defaultIntent)!
+}
+
+expect(FrozenImage.edges(length: 100, block: 10).count, 11, "even blocks")
+expect(FrozenImage.edges(length: 101, block: 10).suffix(2), [90, 101], "1 px remainder joins the last block")
+expect(FrozenImage.edges(length: 5, block: 10), [0, 5], "image smaller than a block")
+
+/// The block average computed independently of FrozenImage.
+func average(_ source: Raw, block: Int, x: Int, y: Int) -> [Int] {
+    func span(_ v: Int, _ length: Int) -> Range<Int> {
+        let index = min(v / block, max(1, length / block) - 1)
+        return index * block..<(index == max(1, length / block) - 1 ? length : (index + 1) * block)
+    }
+    var sum = [0, 0, 0], n = 0
+    for j in span(y, source.height) {
+        for i in span(x, source.width) {
+            let p = source[i, j]
+            for c in 0..<3 { sum[c] += p[c] }
+            n += 1
+        }
+    }
+    return [(sum[0] + n / 2) / n, (sum[1] + n / 2) / n, (sum[2] + n / 2) / n, 255]
+}
+
+for (scale, space) in [(1, CGColorSpace.sRGB), (2, CGColorSpace.displayP3)] {
+    let s = CGFloat(scale)
+    let bounds = r(0, 0, 200, 100)
+    // Widths that leave a remainder for both block sizes.
+    let full = noise(200 * scale + 1, 100 * scale + 1, space: space)
+    let width = CGFloat(full.width) / s, height = CGFloat(full.height) / s
+    let frozen = FrozenImage(image: full, scale: s)
+    let source = Raw(full)
+    let selection = r(10, 5, width - 10, 80)
+    let crop = G.pixelCrop(selection, screenFrame: r(0, 0, width, height),
+                           imageWidth: full.width, imageHeight: full.height)!
+    let cropped = full.cropping(to: crop)!
+    func export(_ marks: [Annotation]) -> Raw {
+        Raw(AnnotationRenderer.export(cropped: cropped, crop: crop, imageHeight: full.height,
+                                      scale: s, marks: marks, frozen: frozen)!)
+    }
+    _ = bounds
+
+    // Fractional rects, one reaching the image's right edge, two overlapping
+    // with different block sizes; the later one wins in the overlap.
+    let areas: [(CGRect, CGFloat)] = [(r(20.3, 20.6, 60.2, 30.5), 12), (r(70.7, 40.2, 40.1, 25.3), 8),
+                                      (r(width - 33.4, 10.5, 33.4, 30), 12)]
+    let marks = areas.enumerated().map {
+        mark(.pixelate($0.element.0), $0.offset + 1, MarkStyle(color: .red, size: $0.element.1))
+    }
+    let out = export(marks)
+    var wrong = 0, covered = 0, leaked = 0, untouched = 0
+    for y in 0..<out.height {
+        for x in 0..<out.width {
+            let sx = x + Int(crop.minX), sy = y + Int(crop.minY)
+            // A pixel is covered when a mark touches any part of it.
+            let cell = r(CGFloat(sx) / s, CGFloat(full.height - sy - 1) / s, 1 / s, 1 / s)
+            var expected = source[sx, sy]
+            var isCovered = false
+            for (rect, size) in areas where rect.intersects(cell) {
+                expected = average(source, block: Int(size) * scale, x: sx, y: sy)
+                isCovered = true
+            }
+            if isCovered {
+                covered += 1
+                if out[x, y] == source[sx, sy] { leaked += 1 }
+            } else { untouched += 1 }
+            if out[x, y] != expected { wrong += 1 }
+        }
+    }
+    expect(wrong, 0, "\(scale)x every pixel is its block average or untouched")
+    expect(covered > 1000 && untouched > 1000, true, "\(scale)x both kinds checked")
+    expect(leaked, 0, "\(scale)x no original pixel left in a pixelated area")
+
+    // The grid belongs to the image: moving a mark changes no shared pixel.
+    let first = export([mark(.pixelate(r(30, 30, 50, 30)), 1, MarkStyle(color: .red, size: 12))])
+    let shifted = export([mark(.pixelate(r(33.5, 31, 50, 30)), 1, MarkStyle(color: .red, size: 12))])
+    let shared = G.pixelCrop(r(34, 32, 40, 20), screenFrame: r(0, 0, width, height),
+                             imageWidth: full.width, imageHeight: full.height)!
+    var moved = 0
+    for y in Int(shared.minY)..<Int(shared.maxY) {
+        for x in Int(shared.minX)..<Int(shared.maxX) {
+            let ox = x - Int(crop.minX), oy = y - Int(crop.minY)
+            if first[ox, oy] != shifted[ox, oy] { moved += 1 }
+        }
+    }
+    expect(moved, 0, "\(scale)x no shimmer when moved")
+
+    // A block size under the minimum is raised to it.
+    expect(export([mark(.pixelate(r(30, 30, 50, 30)), 1, MarkStyle(color: .red, size: 1))]).data,
+           export([mark(.pixelate(r(30, 30, 50, 30)), 1, MarkStyle(color: .red, size: 8))]).data,
+           "\(scale)x minimum block")
+
+    // Marks draw over pixelation even when drawn first.
+    let over = export([mark(.line(pt(20, 45), pt(100, 45))),
+                       mark(.pixelate(r(20, 30, 60, 30)), 2, MarkStyle(color: .red, size: 12))])
+    let overPixel = over[Int(40 * s) - Int(crop.minX), Int((height - 45) * s) - Int(crop.minY)]
+    expect(overPixel[0] > 180 && overPixel[1] < 70, true, "\(scale)x line stays above pixelation (\(overPixel))")
+
+    // Missing source image: no export rather than an unpixelated one.
+    expect(AnnotationRenderer.export(cropped: cropped, crop: crop, imageHeight: full.height, scale: s,
+                                     marks: marks) == nil, true, "\(scale)x no export without the source")
+
+    // Highlight: two overlapping holes, darkened once outside their union.
+    let holes = [r(30, 20, 50, 40), r(60, 40, 60.4, 30)]
+    let lit = export(holes.enumerated().map { mark(.highlight($0.element), $0.offset + 1) })
+    var bad = 0, dark = 0, bright = 0
+    for y in 0..<lit.height {
+        for x in 0..<lit.width {
+            let sx = x + Int(crop.minX), sy = y + Int(crop.minY)
+            let cell = r(CGFloat(sx) / s, CGFloat(full.height - sy - 1) / s, 1 / s, 1 / s)
+            let inside = holes.contains { $0.intersects(cell) }
+            let original = source[sx, sy], got = lit[x, y]
+            if inside {
+                bright += 1
+                if got != original { bad += 1 }
+            } else {
+                dark += 1
+                if (0..<3).contains(where: { abs(got[$0] * 2 - original[$0]) > 3 }) || got[3] != 255 { bad += 1 }
+            }
+        }
+    }
+    expect(bad, 0, "\(scale)x darkened by half, once, outside the union")
+    expect(dark > 1000 && bright > 1000, true, "\(scale)x both kinds checked (highlight)")
+
+    // Order: pixelated, then darkened, then marks at full strength.
+    let stacked = export([mark(.line(pt(20, 15), pt(100, 15))), mark(.highlight(r(120, 20, 20, 20)), 2),
+                          mark(.pixelate(r(30, 30, 40, 20)), 3, MarkStyle(color: .red, size: 12))])
+    let lx = Int(50 * s) - Int(crop.minX), ly = Int((height - 15) * s) - Int(crop.minY)
+    expect(stacked[lx, ly][0] > 200, true, "\(scale)x marks are not darkened")
+    let px = Int(50 * s), py = Int((height - 40) * s)
+    let blockValue = average(source, block: 12 * scale, x: px, y: py)
+    let got = stacked[px - Int(crop.minX), py - Int(crop.minY)]
+    expect((0..<3).allSatisfy { abs(got[$0] * 2 - blockValue[$0]) <= 3 }, true, "\(scale)x pixelation is darkened")
+
+    // A flat highlight darkens nothing.
+    expect(export([mark(.highlight(r(30, 30, 40, 1)))]).data, export([]).data, "\(scale)x tiny highlight ignored")
+}
+
+// Text under pixelation: black on white, at a normal UI size.
+for scale in [1, 2] {
+    let s = CGFloat(scale)
+    func render(_ text: String) -> CGImage {
+        let context = CGContext(data: nil, width: 240 * scale, height: 48 * scale, bitsPerComponent: 8,
+                                bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 240 * scale, height: 48 * scale))
+        context.scaleBy(x: s, y: s)
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13),
+                                                      .foregroundColor: NSColor.black])
+            .draw(at: CGPoint(x: 8, y: 16))
+        NSGraphicsContext.current = nil
+        return context.makeImage()!
+    }
+    let image = render("secret 4921 8837")
+    let out = Raw(AnnotationRenderer.export(
+        cropped: image, crop: r(0, 0, 240 * s, 48 * s), imageHeight: image.height, scale: s,
+        marks: [mark(.pixelate(r(0, 0, 240, 48)), 1, MarkStyle(color: .red, size: 12))],
+        frozen: FrozenImage(image: image, scale: s))!)
+    let before = Raw(image)
+    var inkBefore = 0, darkest = 255
+    for y in 0..<out.height {
+        for x in 0..<out.width {
+            if before[x, y][0] < 80 { inkBefore += 1 }
+            darkest = min(darkest, out[x, y][0])
+        }
+    }
+    expect(inkBefore > 50, true, "\(scale)x text was there")
+    expect(darkest > 100, true, "\(scale)x no glyph-dark pixel survives (darkest \(darkest))")
+    if let folder = ProcessInfo.processInfo.environment["MBC_SHOTS"] {
+        let url = URL(fileURLWithPath: folder).appendingPathComponent("text\(scale)x.png")
+        let result = AnnotationRenderer.export(
+            cropped: image, crop: r(0, 0, 240 * s, 48 * s), imageHeight: image.height, scale: s,
+            marks: [mark(.pixelate(r(0, 0, 120, 48)), 1, MarkStyle(color: .red, size: 12))],
+            frozen: FrozenImage(image: image, scale: s))!
+        let target = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(target, result, nil)
+        _ = CGImageDestinationFinalize(target)
+    }
+}
+
+// Numbering follows the order of the markers through add, delete, undo, redo.
+var steps = DrawingState()
+steps.choose(.number)
+func place(_ x: CGFloat) {
+    steps.beginDraw(at: pt(x, 20))
+    steps.endGesture(at: pt(x, 20), constrain: false, bounds: r(0, 0, 200, 100))
+}
+func order() -> [Int] {
+    let numbers = AnnotationGeometry.numbers(steps.visibleMarks)
+    return steps.visibleMarks.map { numbers[$0.id]! }
+}
+place(20); place(60); place(100)
+expect(order(), [1, 2, 3], "numbered as added")
+let second = steps.marks[1].id, third = steps.marks[2].id
+steps.select(second)
+steps.deleteSelected()
+expect(order(), [1, 2], "no gap after delete")
+expect(AnnotationGeometry.numbers(steps.marks)[third], 2, "later marker renumbered")
+steps.undo()
+expect(AnnotationGeometry.numbers(steps.marks)[third], 3, "undo restores the number")
+steps.redo()
+expect(order(), [1, 2], "redo")
+steps.undo(); steps.undo()
+expect(order(), [1, 2], "undo an add")
+place(140)
+expect(order(), [1, 2, 3], "add after undo")
+steps.beginDraw(at: pt(20, 50))
+steps.drag(to: pt(500, 70), constrain: false, bounds: r(0, 0, 200, 100))
+expect(order(), [1, 2, 3, 4], "marker being placed already numbered")
+steps.endGesture(at: pt(80, 70), constrain: false, bounds: r(0, 0, 200, 100))
+expect(steps.marks.last!.shape, .number(pt(80, 70)), "drag positions the marker")
+expect(AnnotationGeometry.handles(steps.marks.last!).count, 0, "no resize handles")
+steps.setSize(40, finished: true)
+expect(AnnotationGeometry.frame(steps.selected!).width, 40, "size control is the diameter")
+
+expect(AnnotationRenderer.digitColor(on: .white).components![0], 0, "black on white")
+expect(AnnotationRenderer.digitColor(on: .red).components![0], 1, "white on red")
+expect(AnnotationRenderer.digitColor(on: .gold).components![0], 0, "black on gold")
+expect(AnnotationRenderer.digitColor(on: .black).components![0], 1, "white on black")
+
+// Hit testing follows what is on top, not the order of drawing.
+let note = mark(.line(pt(20, 40), pt(100, 40)), 1)
+let blur = mark(.pixelate(r(20, 20, 80, 40)), 2, MarkStyle(color: .red, size: 12))
+let glow = mark(.highlight(r(40, 30, 40, 20)), 3, MarkStyle(color: .red, size: 1))
+let layered = [note, glow, blur]
+expect(AnnotationGeometry.topmost(at: pt(60, 40), in: layered), 1, "line above highlight and pixelation")
+expect(AnnotationGeometry.topmost(at: pt(60, 30), in: layered), 3, "highlight border above pixelation")
+expect(AnnotationGeometry.topmost(at: pt(60, 23), in: layered), 2, "pixelation hit anywhere")
+expect(AnnotationGeometry.topmost(at: pt(60, 40), in: [glow]), nil, "highlight inside does not block")
+
+// Tiny areas, flattening resizes, style targets.
+var thin = DrawingState()
+for tool in [MarkTool.pixelate, .highlight] {
+    thin.choose(tool)
+    thin.beginDraw(at: pt(10, 10))
+    thin.endGesture(at: pt(60, 11), constrain: false, bounds: r(0, 0, 200, 100))
+    expect(thin.marks.count, 0, "\(tool) thin drag ignored")
+    thin.beginDraw(at: pt(10, 10))
+    thin.endGesture(at: pt(60, 40), constrain: true, bounds: r(0, 0, 200, 100))
+    expect(AnnotationGeometry.frame(thin.marks[0]), r(10, 10, 50, 50), "\(tool) Shift draws a square")
+    thin.beginResize(.box(Handle(dx: 1, dy: 0)), at: pt(60, 35))
+    thin.endGesture(at: pt(10, 35), constrain: false, bounds: r(0, 0, 200, 100))
+    expect(AnnotationGeometry.frame(thin.marks[0]).width, 50, "\(tool) flattening resize reverted")
+    expect(thin.styleTarget?.tool, tool == .pixelate ? MarkTool.pixelate : nil, "\(tool) popover")
+    thin.deleteSelected()
+    thin.choose(.select)
+}
+expect(DrawingState(sizes: [.pixelate: 2]).style(for: .pixelate).size, 8, "stored size clamped")
+expect(DrawingState().style(for: .pixelate).size, 12, "default block")
 
 // Display P3 captures stay P3
 let p3Screen = solid(CGColorSpace.displayP3, 0.5, 0.5, 0.5)

@@ -48,6 +48,8 @@ final class CaptureSession {
     private(set) var copiedColor: String?
 
     let displays: [DisplayCapture]
+    /// Each display's image with its pixelated versions, shared by screen and export.
+    let frozen: [FrozenImage]
     private let windows: [WindowInfo]
     private let primaryHeight: CGFloat
     private let lastRegion: LastRegion?
@@ -61,6 +63,10 @@ final class CaptureSession {
          lastRegion: LastRegion? = nil, drawing: DrawingState = DrawingState()) {
         self.drawing = drawing
         self.displays = displays
+        frozen = displays.map {
+            FrozenImage(image: $0.image, scale: SelectionGeometry.pixelScale(
+                imageWidth: $0.image.width, screenWidth: $0.frame.width))
+        }
         self.windows = windows
         self.primaryHeight = primaryHeight
         self.lastRegion = lastRegion
@@ -463,7 +469,7 @@ final class CaptureSession {
         if drawing.hasMarks {
             guard let marked = AnnotationRenderer.export(
                     cropped: image, crop: crop, imageHeight: display.image.height,
-                    scale: scale, marks: drawing.marks) else {
+                    scale: scale, marks: drawing.marks, frozen: frozen[state.display]) else {
                 finish(.failed(CaptureError.cropFailed))
                 return
             }

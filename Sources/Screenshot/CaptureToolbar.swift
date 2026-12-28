@@ -30,8 +30,9 @@ final class CaptureToolbar: NSView {
         func add(_ symbol: String, _ zh: String, _ en: String, _ action: Selector) -> NSButton {
             let button = ToolbarButton(frame: CGRect(x: x, y: 3, width: Self.step, height: 34))
             let name = screenshotText(zh, en)
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 16, weight: .regular))
+            button.image = symbol.isEmpty ? Self.textIcon(name)
+                : NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
+                    .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 16, weight: .regular))
             button.imagePosition = .imageOnly
             button.isBordered = false
             button.contentTintColor = .black
@@ -57,7 +58,11 @@ final class CaptureToolbar: NSView {
             (.line, "line.diagonal", "直线 (3)", "Line (3)"),
             (.arrow, "arrow.up.right", "箭头 (4)", "Arrow (4)"),
             (.pencil, "pencil", "画笔 (5)", "Pencil (5)"),
-            (.text, "textformat", "文字 (7)", "Text (7)")
+            (.pixelate, "squareshape.split.3x3", "马赛克 (6)", "Pixelate (6)"),
+            // Drawn as a word: see `textIcon`. The name is English in both languages.
+            (.text, "", "Text", "Text"),
+            (.number, "1.circle", "序号 (8)", "Numbered marker (8)"),
+            (.highlight, "rectangle.inset.filled", "高亮 (9)", "Highlight (9)")
         ]
         for item in items {
             tools.append((item.0, add(item.1, item.2, item.3, #selector(toolPressed(_:)))))
@@ -69,6 +74,24 @@ final class CaptureToolbar: NSView {
         _ = add("square.and.arrow.down", "保存 (⌘S)", "Save (⌘S)", #selector(savePressed))
         _ = add("doc.on.doc", "复制 (回车)", "Copy (Return)", #selector(copyPressed))
         setFrameSize(CGSize(width: x + 10, height: 40))
+    }
+
+    /// The word "Text" as a template image, so it tints like the symbols. The
+    /// `textformat` symbols are localised: the bundle is zh_CN, so they draw 格式.
+    private static func textIcon(_ name: String) -> NSImage {
+        let word = NSAttributedString(string: "Text", attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+            .foregroundColor: NSColor.black
+        ])
+        let size = word.size()
+        let image = NSImage(size: CGSize(width: ceil(size.width), height: ceil(size.height)),
+                            flipped: false) { rect in
+            word.draw(at: rect.origin)
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = name
+        return image
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

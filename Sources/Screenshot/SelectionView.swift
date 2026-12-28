@@ -54,6 +54,7 @@ final class SelectionView: NSView {
         backdrop.frame = bounds
         addSubview(backdrop)
         marks.frame = bounds
+        marks.frozen = session.frozen[display]
         addSubview(marks)
         // Outlines and handles sit above the marks.
         let chromeRoot = CALayer()
@@ -162,6 +163,9 @@ final class SelectionView: NSView {
             let points = AnnotationGeometry.handles(mark)
             if points.isEmpty {
                 outline.addRect(AnnotationGeometry.frame(mark).insetBy(dx: -3, dy: -3))
+            } else if mark.tool == .highlight {
+                // It has no stroke of its own to show where it is.
+                outline.addRect(AnnotationGeometry.frame(mark))
             }
             for (_, p) in points {
                 dots.addRect(CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7))
@@ -373,7 +377,10 @@ final class SelectionView: NSView {
             case "3": session.choose(.line)
             case "4": session.choose(.arrow)
             case "5": session.choose(.pencil)
+            case "6": session.choose(.pixelate)
             case "7": session.choose(.text)
+            case "8": session.choose(.number)
+            case "9": session.choose(.highlight)
             case "`" where session.drawing.tool != .select: session.choose(.select)
             default: break
             }

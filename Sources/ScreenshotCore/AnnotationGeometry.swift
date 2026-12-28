@@ -30,7 +30,10 @@ enum AnnotationGeometry {
     /// The shape's own frame, without stroke width.
     static func frame(_ mark: Annotation) -> CGRect {
         switch mark.shape {
-        case .rectangle(let r), .ellipse(let r): return r
+        case .rectangle(let r), .ellipse(let r), .pixelate(let r), .highlight(let r): return r
+        case .number(let c):
+            let d = mark.style.size
+            return CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)
         case .line(let a, let b), .arrow(let a, let b): return box(a, b)
         case .freehand(let points): return pointsBox(points)
         case .text(let origin, let string):
@@ -44,6 +47,8 @@ enum AnnotationGeometry {
         var reach = mark.style.size / 2 + 2
         if case .arrow = mark.shape { reach = arrowHeadLength(size: mark.style.size, length: .infinity) }
         if case .text = mark.shape { reach = mark.style.size / 4 }
+        // Their size is not a stroke width.
+        if [.pixelate, .highlight, .number].contains(mark.tool) { reach = 2 }
         return frame(mark).insetBy(dx: -reach, dy: -reach)
     }
 
@@ -81,15 +86,25 @@ enum AnnotationGeometry {
         return zip(polyline, polyline.dropFirst()).map { distance(p, segment: $0, $1) }.min()!
     }
 
-    /// Outlines are hit on the stroke only, text anywhere in its box.
+    private static func corners(_ r: CGRect) -> [CGPoint] {
+        [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
+         CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY),
+         CGPoint(x: r.minX, y: r.minY)]
+    }
+
+    /// Outlines are hit on the stroke only; text, pixelated areas and markers
+    /// anywhere inside.
     static func hit(_ p: CGPoint, _ mark: Annotation) -> Bool {
         let reach = tolerance + mark.style.size / 2
         switch mark.shape {
         case .rectangle(let r):
-            let corners = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
-                           CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY),
-                           CGPoint(x: r.minX, y: r.minY)]
-            return distance(p, polyline: corners) <= reach
+            return distance(p, polyline: corners(r)) <= reach
+        case .highlight(let r):
+            return distance(p, polyline: corners(r)) <= tolerance
+        case .pixelate(let r):
+            return r.insetBy(dx: -1, dy: -1).contains(p)
+        case .number(let c):
+            return hypot(p.x - c.x, p.y - c.y) <= mark.style.size / 2 + 2
         case .ellipse(let r):
             let outline = (0...72).map { step -> CGPoint in
                 let angle = CGFloat(step) / 72 * 2 * .pi
@@ -111,8 +126,35 @@ enum AnnotationGeometry {
         }
     }
 
+    /// What is drawn over what, whatever the order of drawing: pixelated
+    /// areas, then highlight darkening, then everything else.
+    static func layer(_ mark: Annotation) -> Int {
+        switch mark.shape {
+        case .pixelate: return 0
+        case .highlight: return 1
+        default: return 2
+        }
+    }
+
     static func topmost(at p: CGPoint, in marks: [Annotation]) -> Int? {
-        marks.last { hit(p, $0) }?.id
+        for level in [2, 1, 0] {
+            if let mark = marks.last(where: { layer($0) == level && hit(p, $0) }) { return mark.id }
+        }
+        return nil
+    }
+
+    /// Each numbered marker's number: its place among the markers.
+    static func numbers(_ marks: [Annotation]) -> [Int: Int] {
+        var result: [Int: Int] = [:]
+        for mark in marks where mark.tool == .number { result[mark.id] = result.count + 1 }
+        return result
+    }
+
+    /// An area mark too thin to mean anything.
+    static func isDegenerate(_ mark: Annotation) -> Bool {
+        guard mark.tool == .pixelate || mark.tool == .highlight else { return false }
+        let rect = frame(mark)
+        return min(rect.width, rect.height) < smallestDrag
     }
 
     // MARK: Handles
@@ -122,7 +164,7 @@ enum AnnotationGeometry {
         switch mark.shape {
         case .line(let a, let b), .arrow(let a, let b):
             return [(.start, a), (.end, b)]
-        case .text:
+        case .text, .number:
             return []
         case .freehand(let points) where points.count < 2:
             return []
@@ -153,6 +195,9 @@ enum AnnotationGeometry {
         case .arrow(let a, let b): result.shape = .arrow(shift(a), shift(b))
         case .freehand(let points): result.shape = .freehand(points.map(shift))
         case .text(let origin, let string): result.shape = .text(origin: shift(origin), string: string)
+        case .pixelate(let r): result.shape = .pixelate(r.offsetBy(dx: d.dx, dy: d.dy))
+        case .highlight(let r): result.shape = .highlight(r.offsetBy(dx: d.dx, dy: d.dy))
+        case .number(let c): result.shape = .number(shift(c))
         }
         return result
     }
@@ -178,6 +223,8 @@ enum AnnotationGeometry {
             switch mark.shape {
             case .rectangle: result.shape = .rectangle(new)
             case .ellipse: result.shape = .ellipse(new)
+            case .pixelate: result.shape = .pixelate(new)
+            case .highlight: result.shape = .highlight(new)
             case .freehand(let points):
                 // Scale the stroke into the new box, mirroring when flipped.
                 func map(_ v: CGFloat, _ lo: CGFloat, _ span: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat {
@@ -214,7 +261,7 @@ enum AnnotationGeometry {
                               y: min(max(p.y, bounds.minY), bounds.maxY))
         guard constrain else { return clamped }
         switch tool {
-        case .rectangle, .ellipse:
+        case .rectangle, .ellipse, .pixelate, .highlight:
             let sx: CGFloat = clamped.x < a.x ? -1 : 1, sy: CGFloat = clamped.y < a.y ? -1 : 1
             let side = min(max(abs(clamped.x - a.x), abs(clamped.y - a.y)),
                            sx > 0 ? bounds.maxX - a.x : a.x - bounds.minX,

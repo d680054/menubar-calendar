@@ -41,13 +41,15 @@ struct DrawingState {
     }
 
     func style(for tool: MarkTool) -> MarkStyle {
-        MarkStyle(color: color, size: sizes[tool] ?? tool.defaultSize)
+        let size = sizes[tool] ?? tool.defaultSize
+        return MarkStyle(color: color,
+                         size: min(max(size, tool.sizeRange.lowerBound), tool.sizeRange.upperBound))
     }
 
     /// What the style popover shows: the selected mark, else the active tool.
     var styleTarget: (tool: MarkTool, style: MarkStyle)? {
-        if let selected { return (selected.tool, selected.style) }
-        return tool == .select ? nil : (tool, style(for: tool))
+        if let selected { return selected.tool.hasStyle ? (selected.tool, selected.style) : nil }
+        return tool == .select || !tool.hasStyle ? nil : (tool, style(for: tool))
     }
 
     // MARK: Tools and selection
@@ -89,6 +91,9 @@ struct DrawingState {
         case .line: shape = .line(p, p)
         case .arrow: shape = .arrow(p, p)
         case .pencil: shape = .freehand([p])
+        case .pixelate: shape = .pixelate(CGRect(origin: p, size: .zero))
+        case .highlight: shape = .highlight(CGRect(origin: p, size: .zero))
+        case .number: shape = .number(p)
         case .select, .text: return
         }
         gesture = .drawing(Annotation(id: newID(), shape: shape, style: style(for: tool)), start: p)
@@ -125,6 +130,10 @@ struct DrawingState {
                     points.append(end)
                 }
                 mark.shape = .freehand(points)
+            case .pixelate: mark.shape = .pixelate(AnnotationGeometry.box(start, end))
+            case .highlight: mark.shape = .highlight(AnnotationGeometry.box(start, end))
+            // Dragging before release positions the marker.
+            case .number: mark.shape = .number(end)
             case .text: break
             }
             gesture = .drawing(mark, start: start)
@@ -152,14 +161,16 @@ struct DrawingState {
             }
             gesture = nil
             let frame = AnnotationGeometry.frame(mark)
-            let visible = mark.tool == .pencil
+            let visible = mark.tool == .pencil || mark.tool == .number
                 || max(frame.width, frame.height) >= AnnotationGeometry.smallestDrag
-            guard visible else { return }
+            guard visible, !AnnotationGeometry.isDegenerate(mark) else { return }
             document.apply { $0.append(mark) }
             selectedID = mark.id
         } else {
             gesture = nil
-            document.endChange()
+            // A resize that flattens an area mark would leave it unreachable.
+            if let selected, AnnotationGeometry.isDegenerate(selected) { document.cancelChange() }
+            else { document.endChange() }
         }
     }
 
