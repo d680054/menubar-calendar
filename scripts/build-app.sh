@@ -35,6 +35,8 @@ swiftc \
     -sdk "$SDK_PATH" \
     -target arm64-apple-macos13.0 \
     "$PROJECT_DIR"/Sources/CalendarCore/*.swift \
+    "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
+    "$PROJECT_DIR"/Sources/Screenshot/*.swift \
     "$PROJECT_DIR"/Sources/App/*.swift \
     -o "$BUILD_DIR/app/$APP_NAME"
 
@@ -107,9 +109,22 @@ if [[ -d "$PROJECT_DIR/Resources/SchoolHolidays" ]]; then
     cp "$PROJECT_DIR"/Resources/SchoolHolidays/*.ics "$APP_BUNDLE/Contents/Resources/SchoolHolidays/"
 fi
 
-# Ad-hoc codesign (no distribution signing needed for Debug build).
-echo "Codesigning (ad-hoc)..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+# A stable signing identity keeps macOS permissions (Screen Recording) across
+# builds. CODESIGN_IDENTITY overrides it ("-" forces ad-hoc).
+LOCAL_IDENTITY="MenubarCalendar Local Signing"
+SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
+if [[ -z "$SIGN_IDENTITY" ]]; then
+    if security find-identity -p codesigning | grep -qF "\"$LOCAL_IDENTITY\""; then
+        SIGN_IDENTITY="$LOCAL_IDENTITY"
+    else
+        SIGN_IDENTITY="-"
+        echo "WARNING: signing identity \"$LOCAL_IDENTITY\" not found." >&2
+        echo "WARNING: falling back to ad-hoc signing; macOS will forget the" >&2
+        echo "WARNING: Screen Recording permission after every build." >&2
+    fi
+fi
+echo "Codesigning with: $SIGN_IDENTITY"
+codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 
 echo ""
 echo "=== Build complete ==="

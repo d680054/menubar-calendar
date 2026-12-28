@@ -44,7 +44,28 @@ struct SettingsView: View {
             VisualEffectBackground(material: .popover)
             Color.white.opacity(0.6)
 
-            VStack(spacing: 0) {
+            TabView {
+                calendarSettings
+                    .tabItem { Text(language == "en" ? "Calendar" : "日历") }
+                ScreenshotSettingsView()
+                    .tabItem { Text(language == "en" ? "Screenshot" : "截图") }
+            }
+            .padding(.top, 14)
+        }
+        // Fixed size so the hosting controller always reports a concrete fitting
+        // size; without it the grouped Form's scroll view collapses and the
+        // window opens as a tiny sliver.
+        .frame(width: 480, height: 560)
+        .alert(language == "en" ? "Pro Features" : "专业版功能", isPresented: $showProAlert) {
+            Button(language == "en" ? "OK" : "知道了", role: .cancel) {}
+        } message: {
+            Text(language == "en"
+                 ? "Pro features (multi-calendar sync, lunar calendar, reminders, etc.) will be available in future versions."
+                 : "专业版功能（多日历同步、农历、提醒等）将在后续版本推出。")
+        }
+    }
+
+    private var calendarSettings: some View {
                 Form {
                 // MARK: - Language / Display
                 Section(header: Text(language == "en" ? "Display" : "显示语言")) {
@@ -194,20 +215,6 @@ struct SettingsView: View {
                 }
                 .formStyle(.grouped)
                 .scrollContentBackground(.hidden)
-                .padding(.top, 14)
-            }
-        }
-        // Fixed size so the hosting controller always reports a concrete fitting
-        // size; without it the grouped Form's scroll view collapses and the
-        // window opens as a tiny sliver.
-        .frame(width: 480, height: 560)
-        .alert(language == "en" ? "Pro Features" : "专业版功能", isPresented: $showProAlert) {
-            Button(language == "en" ? "OK" : "知道了", role: .cancel) {}
-        } message: {
-            Text(language == "en"
-                 ? "Pro features (multi-calendar sync, lunar calendar, reminders, etc.) will be available in future versions."
-                 : "专业版功能（多日历同步、农历、提醒等）将在后续版本推出。")
-        }
     }
 
     private func addCustomSource() {

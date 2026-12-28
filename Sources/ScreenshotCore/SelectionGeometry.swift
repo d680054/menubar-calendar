@@ -1,0 +1,112 @@
+//
+//  SelectionGeometry.swift
+//  Every coordinate conversion used by screenshots. Selections are kept in
+//  global AppKit points (bottom-left origin at the primary display).
+//
+
+import CoreGraphics
+
+enum SelectionGeometry {
+
+    /// Global AppKit rect → view-local points of the overlay covering `screenFrame`.
+    static func viewLocal(_ rect: CGRect, screenFrame: CGRect) -> CGRect {
+        rect.offsetBy(dx: -screenFrame.minX, dy: -screenFrame.minY)
+    }
+
+    /// Global AppKit rect (bottom-left origin) ↔ global CoreGraphics rect
+    /// (top-left origin). The flip is its own inverse. `primaryHeight` is the
+    /// height of the display whose origin is (0, 0), not the focused one.
+    static func flipped(_ rect: CGRect, primaryHeight: CGFloat) -> CGRect {
+        CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    static func flipped(_ point: CGPoint, primaryHeight: CGFloat) -> CGPoint {
+        CGPoint(x: point.x, y: primaryHeight - point.y)
+    }
+
+    /// Pixels per point of a captured display image.
+    static func pixelScale(imageWidth: Int, screenWidth: CGFloat) -> CGFloat {
+        screenWidth > 0 ? CGFloat(imageWidth) / screenWidth : 1
+    }
+
+    /// Crop rectangle in image pixels (top-left origin) for a global selection:
+    /// rounded outward to whole pixels and clamped to the image. Nil when the
+    /// selection does not overlap the image.
+    static func pixelCrop(_ selection: CGRect, screenFrame: CGRect,
+                          imageWidth: Int, imageHeight: Int) -> CGRect? {
+        let scale = pixelScale(imageWidth: imageWidth, screenWidth: screenFrame.width)
+        let local = viewLocal(selection, screenFrame: screenFrame)
+        // Tolerance keeps float noise (200.0000001) from adding a pixel.
+        let e: CGFloat = 0.001
+        let left = max(0, (local.minX * scale + e).rounded(.down))
+        let right = min(CGFloat(imageWidth), (local.maxX * scale - e).rounded(.up))
+        let top = max(0, ((screenFrame.height - local.maxY) * scale + e).rounded(.down))
+        let bottom = min(CGFloat(imageHeight), ((screenFrame.height - local.minY) * scale - e).rounded(.up))
+        guard right > left, bottom > top else { return nil }
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
+
+    /// Toolbar origin in view-local points: below the selection, else above it,
+    /// else inside its bottom edge. Right-aligned and kept inside `container`.
+    static func toolbarOrigin(selection: CGRect, toolbar: CGSize, container: CGRect,
+                              gap: CGFloat = 8) -> CGPoint {
+        let maxX = max(container.minX, container.maxX - toolbar.width)
+        let x = min(max(selection.maxX - toolbar.width, container.minX), maxX)
+        var y = selection.minY - gap - toolbar.height
+        if y < container.minY {
+            y = selection.maxY + gap
+            if y + toolbar.height > container.maxY {
+                y = max(selection.minY + gap, container.minY)
+            }
+        }
+        return CGPoint(x: x, y: y)
+    }
+
+    /// The image pixel (top-left coordinates) just inside a selection whose
+    /// corner is at `point`, found with the same rounding as the crop.
+    /// `insideRight`: the point is the selection's right edge. `insideTop`: it
+    /// is the top edge (also the convention for a free pointer).
+    static func pixel(at point: CGPoint, insideRight: Bool, insideTop: Bool,
+                      screen: DisplayGeometry, imageWidth: Int, imageHeight: Int) -> (x: Int, y: Int)? {
+        let px = screen.pixel, f = screen.frame
+        var x = screen.snapX(point.x) - (insideRight ? px : 0)
+        var y = screen.snapY(point.y) - (insideTop ? px : 0)
+        x = min(max(x, f.minX), f.maxX - px)
+        y = min(max(y, f.minY), f.maxY - px)
+        guard let crop = pixelCrop(CGRect(x: x, y: y, width: px, height: px), screenFrame: f,
+                                   imageWidth: imageWidth, imageHeight: imageHeight) else { return nil }
+        return (Int(crop.minX), Int(crop.minY))
+    }
+
+    /// Size label origin in view-local points: above the selection's left edge,
+    /// else inside its top; never off the display or over the toolbar.
+    static func labelOrigin(selection: CGRect, label: CGSize, toolbar: CGRect,
+                            container: CGRect, gap: CGFloat = 8) -> CGPoint {
+        func clamped(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: min(max(p.x, container.minX), container.maxX - label.width),
+                    y: min(max(p.y, container.minY), container.maxY - label.height))
+        }
+        let above = selection.maxY + gap
+        let candidates = [
+            above + label.height <= container.maxY
+                ? CGPoint(x: selection.minX, y: above)
+                : CGPoint(x: selection.minX + gap, y: selection.maxY - gap - label.height),
+            CGPoint(x: selection.minX + gap, y: selection.maxY - gap - label.height),
+            CGPoint(x: selection.minX, y: selection.minY - gap - label.height),
+            CGPoint(x: selection.minX, y: toolbar.maxY + gap),
+            CGPoint(x: selection.minX, y: toolbar.minY - gap - label.height)
+        ].map(clamped)
+        return candidates.first { !CGRect(origin: $0, size: label).intersects(toolbar) }
+            ?? candidates[0]
+    }
+
+    /// Magnifier origin: below and right of the pointer, flipped at edges.
+    static func magnifierOrigin(pointer: CGPoint, size: CGSize, container: CGRect,
+                                offset: CGFloat = 20) -> CGPoint {
+        var x = pointer.x + offset
+        if x + size.width > container.maxX { x = pointer.x - offset - size.width }
+        var y = pointer.y - offset - size.height
+        if y < container.minY { y = pointer.y + offset }
+        return CGPoint(x: x, y: y)
+    }
+}

@@ -1,0 +1,102 @@
+//
+//  OutputService.swift
+//  Clipboard and file output. Runs only after the overlays are gone.
+//
+
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+final class OutputService {
+    private var savePanel: NSSavePanel?
+
+    /// The clipboard always gets PNG, whatever the file format setting is.
+    @discardableResult
+    func copy(_ shot: Screenshot, to pasteboard: NSPasteboard = .general) -> Bool {
+        guard let data = ImageExport.data(shot.image, format: .png, scale: shot.scale) else {
+            Self.showError(screenshotText("复制失败", "Copy failed"), detail: "PNG")
+            return false
+        }
+        pasteboard.clearContents()
+        if !pasteboard.setData(data, forType: .png) {
+            Self.showError(screenshotText("复制失败", "Copy failed"),
+                           detail: screenshotText("无法写入剪贴板。", "Could not write to the clipboard."))
+            return false
+        }
+        return true
+    }
+
+    /// `completion` gets false if nothing was written.
+    func save(_ shot: Screenshot, completion: @escaping (Bool) -> Void) {
+        let settings = ScreenshotSettings.shared
+        let format = settings.format
+        guard let data = ImageExport.data(shot.image, format: format, scale: shot.scale) else {
+            Self.showError(screenshotText("保存失败", "Save failed"), detail: format.rawValue)
+            completion(false)
+            return
+        }
+        let name = FileNameRule.baseName(for: Date())
+
+        if let folder = settings.saveFolder {
+            let url = FileNameRule.unusedURL(in: folder, baseName: name, ext: format.rawValue) {
+                FileManager.default.fileExists(atPath: $0.path)
+            }
+            do {
+                try data.write(to: url, options: .withoutOverwriting)
+                completion(true)
+                return
+            } catch {
+                // Keep the image: report, then let the user pick another place.
+                Self.showError(screenshotText("无法保存到所选文件夹", "Could not save to the chosen folder"),
+                               detail: error.localizedDescription)
+            }
+        }
+        ask(data: data, fileName: "\(name).\(format.rawValue)", format: format, completion: completion)
+    }
+
+    private func ask(data: Data, fileName: String, format: ImageFormat,
+                     completion: @escaping (Bool) -> Void) {
+        let previous = NSWorkspace.shared.frontmostApplication
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileName
+        panel.allowedContentTypes = [format == .png ? .png : .jpeg]
+        panel.canCreateDirectories = true
+        panel.level = .modalPanel
+        savePanel = panel
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { [weak self] response in
+            MainActor.assumeIsolated {
+                self?.savePanel = nil
+                var saved = false
+                if response == .OK, let url = panel.url {
+                    do {
+                        try data.write(to: url, options: .atomic)
+                        saved = true
+                    } catch {
+                        Self.showError(screenshotText("保存失败", "Save failed"),
+                                       detail: error.localizedDescription)
+                        self?.ask(data: data, fileName: fileName, format: format, completion: completion)
+                        return
+                    }
+                }
+                // Hand focus back so the user can keep working (and paste).
+                if previous != NSRunningApplication.current { previous?.activate() }
+                completion(saved)
+            }
+        }
+    }
+
+    func bringSavePanelForward() {
+        guard let savePanel else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        savePanel.makeKeyAndOrderFront(nil)
+    }
+
+    static func showError(_ title: String, detail: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
+    }
+}

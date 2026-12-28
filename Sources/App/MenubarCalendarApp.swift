@@ -141,6 +141,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: "q"
         )
         appMenuItem.submenu = appMenu
+
+        // Standard editing commands so ⌘X/C/V/A work in text fields.
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: "编辑")
+        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
         NSApp.mainMenu = mainMenu
 
         // Load persisted settings into the manager before scheduling.
@@ -207,6 +220,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             name: .updateLaunchAtLogin,
             object: nil
         )
+
+        // Global screenshot shortcut (macOS 14+).
+        ScreenshotController.shared.onCaptured = { [weak self] in self?.closePanel() }
+        ScreenshotController.shared.start()
 
         // Fetch at launch only when the cache is stale (weekly cadence).
         manager.refreshIfStale()
@@ -404,6 +421,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         refresh.target = self
         menu.addItem(refresh)
 
+        if ScreenshotController.isSupported {
+            let screenshot = NSMenuItem(title: screenshotText("截图", "Screenshot"),
+                                        action: #selector(menuScreenshot), keyEquivalent: "")
+            screenshot.target = self
+            menu.addItem(screenshot)
+        }
+
         let settings = NSMenuItem(title: "设置…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
@@ -422,6 +446,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuRefresh() { manager.refreshAll() }
     @objc private func menuOpenSettings() { handleOpenSettingsWindow(Notification(name: .openSettingsWindow)) }
     @objc private func menuQuit() { NSApp.terminate(nil) }
+    @objc private func menuScreenshot() {
+        // Let the menu finish fading out so it is not in the picture.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            ScreenshotController.shared.capture()
+        }
+    }
 
     func applyLaunchAtLogin() {
         guard #available(macOS 13.0, *) else { return }
