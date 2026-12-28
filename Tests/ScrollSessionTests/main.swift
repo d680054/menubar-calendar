@@ -79,12 +79,17 @@ final class Rig {
     let keys = FakeKeys()
     var results: [ScrollResult] = []
     let session: ScrollSession
+    /// Whether Return and Esc were still held when the result arrived.
+    var heldAtResult: [Bool] = []
 
     init(keysAvailable: Bool = true, timeout: TimeInterval = 60) {
         keys.available = keysAvailable
         session = ScrollSession(area: area, source: source, keys: keys, log: nil)
         session.startTimeout = timeout
-        session.onFinish = { [unowned self] in results.append($0) }
+        session.onFinish = { [unowned self] in
+            heldAtResult.append(keys.held)
+            results.append($0)
+        }
         session.start(show: false)
     }
 
@@ -131,6 +136,7 @@ func run() {
         expect([rig.keys.releases, rig.source.stops], [1, 1], "\(name): once only")
         expect(rig.results.count, 1, "\(name): one result")
         expect(rig.results.first?.end, end, "\(name): reason")
+        expect(rig.heldAtResult, [false], "\(name): Esc and Return free before the result")
         expect(rig.results.first?.image?.height, end.keeps ? 380 : nil, "\(name): image")
     }
 

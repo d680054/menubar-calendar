@@ -35,12 +35,15 @@ final class TextWindow: NSObject, NSWindowDelegate {
     var pasteboard = NSPasteboard.general
 
     private var request: VNRecognizeTextRequest?
+    private var tiled: TextCancel?
+    private let stopButton = NSButton()
     private var generation = 0
     private var onSave: (() -> Void)?
 
     /// Shows the window and reads `image`, replacing any earlier recognition.
-    /// `save` keeps the capture reachable if this fails.
-    func recognize(_ image: CGImage, save: @escaping () -> Void, show: Bool = true) {
+    /// `save` keeps the capture reachable if this fails. A `tall` image is read
+    /// in tiles, with progress.
+    func recognize(_ image: CGImage, tall: Bool = false, save: @escaping () -> Void, show: Bool = true) {
         cancel()
         let window = window ?? make()
         self.window = window
@@ -52,6 +55,8 @@ final class TextWindow: NSObject, NSWindowDelegate {
         textView.isEditable = false
         copyButton.isEnabled = false
         saveButton.isHidden = true
+        stopButton.title = screenshotText("取消识别", "Cancel")
+        stopButton.isHidden = !tall
         status.stringValue = screenshotText("正在识别…", "Recognising…")
         status.textColor = .secondaryLabelColor
         spinner.startAnimation(nil)
@@ -61,6 +66,7 @@ final class TextWindow: NSObject, NSWindowDelegate {
         }
 
         let current = generation
+        if tall { return recognizeTall(image, generation: current) }
         let request: VNRecognizeTextRequest
         do { request = try TextRecognizer.request() }
         catch {
@@ -76,9 +82,33 @@ final class TextWindow: NSObject, NSWindowDelegate {
         }
     }
 
+    private func recognizeTall(_ image: CGImage, generation current: Int) {
+        let token = TextCancel()
+        tiled = token
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result {
+                try TextRecognizer.tallText(in: image, cancel: token) { done, total in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { self?.show(done: done, of: total, generation: current) }
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.finish(result, generation: current) }
+            }
+        }
+    }
+
+    private func show(done: Int, of total: Int, generation: Int) {
+        guard generation == self.generation, tiled != nil else { return }
+        status.stringValue = screenshotText("正在识别…", "Recognising…") + " \(done * 100 / max(total, 1))%"
+    }
+
     private func finish(_ result: Result<String, Error>, generation: Int) {
         guard generation == self.generation else { return }
         request = nil
+        tiled = nil
+        stopButton.isHidden = true
         spinner.stopAnimation(nil)
         switch result {
         case .success(let text) where !text.isEmpty:
@@ -106,6 +136,8 @@ final class TextWindow: NSObject, NSWindowDelegate {
         generation += 1
         request?.cancel()
         request = nil
+        tiled?.cancel()
+        tiled = nil
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -154,6 +186,11 @@ final class TextWindow: NSObject, NSWindowDelegate {
         copyButton.autoresizingMask = [.minXMargin]
         saveButton.action = #selector(saveImage)
         saveButton.frame = CGRect(x: 8, y: 9, width: 140, height: 32)
+        stopButton.bezelStyle = .rounded
+        stopButton.target = self
+        stopButton.action = #selector(stopPressed)
+        stopButton.frame = saveButton.frame
+        content.addSubview(stopButton)
         window.center()
         return window
     }
@@ -162,6 +199,9 @@ final class TextWindow: NSObject, NSWindowDelegate {
         pasteboard.clearContents()
         pasteboard.setString(textView.string, forType: .string)
     }
+
+    /// Closing the window is what cancels.
+    @objc private func stopPressed() { window?.performClose(nil) }
 
     @objc private func saveImage() { onSave?() }
 }

@@ -17,6 +17,11 @@ final class OutputService {
             Self.showError(screenshotText("复制失败", "Copy failed"), detail: "PNG")
             return false
         }
+        return put(data, on: pasteboard)
+    }
+
+    /// Puts an encoded PNG on the clipboard.
+    func put(_ data: Data, on pasteboard: NSPasteboard = .general) -> Bool {
         pasteboard.clearContents()
         if !pasteboard.setData(data, forType: .png) {
             Self.showError(screenshotText("复制失败", "Copy failed"),
@@ -33,21 +38,9 @@ final class OutputService {
               format: format, scale: shot.scale, completion: completion)
     }
 
-    /// Save for a tall image: encoded off the main thread.
-    func saveLarge(_ shot: Screenshot, completion: @escaping (URL?) -> Void) {
-        let format = ScreenshotSettings.shared.format
-        let image = shot.image, scale = shot.scale
-        // Holds on to self: the image must be written whoever asked for it.
-        DispatchQueue.global(qos: .userInitiated).async {
-            let data = ImageExport.data(image, format: format, scale: scale)
-            DispatchQueue.main.async {
-                self.write(data, format: format, scale: scale, completion: completion)
-            }
-        }
-    }
-
-    private func write(_ data: Data?, format: ImageFormat, scale: CGFloat,
-                       completion: @escaping (URL?) -> Void) {
+    /// Writes an already encoded image where Save would.
+    func write(_ data: Data?, format: ImageFormat, scale: CGFloat,
+               completion: @escaping (URL?) -> Void) {
         let settings = ScreenshotSettings.shared
         guard let data else {
             Self.showError(screenshotText("保存失败", "Save failed"), detail: format.rawValue)
@@ -108,9 +101,18 @@ final class OutputService {
     /// Writes what Save would, into our temporary folder, and opens it in
     /// Preview (or the default image app). `completion` gets any error.
     func openInPreview(_ shot: Screenshot, completion: @escaping (Error?) -> Void) {
-        let url: URL
-        do { url = try writeForPreview(shot, in: PreviewFiles.folder) }
-        catch { return completion(error) }
+        do { open(try writeForPreview(shot, in: PreviewFiles.folder), completion: completion) }
+        catch { completion(error) }
+    }
+
+    /// The same for an already encoded image.
+    func openInPreview(_ data: Data, format: ImageFormat, scale: CGFloat,
+                       completion: @escaping (Error?) -> Void) {
+        do { open(try writeForPreview(data, format: format, scale: scale, in: PreviewFiles.folder), completion: completion) }
+        catch { completion(error) }
+    }
+
+    private func open(_ url: URL, completion: @escaping (Error?) -> Void) {
         let done: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
             DispatchQueue.main.async { completion(error) }
         }
@@ -129,7 +131,12 @@ final class OutputService {
         guard let data = ImageExport.data(shot.image, format: format, scale: shot.scale) else {
             throw CaptureError.cropFailed
         }
-        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: shot.scale)
+        return try writeForPreview(data, format: format, scale: shot.scale, in: folder)
+    }
+
+    private func writeForPreview(_ data: Data, format: ImageFormat, scale: CGFloat, in folder: URL) throws -> URL {
+        let settings = ScreenshotSettings.shared
+        let name = FileNameRule.baseName(for: Date(), template: settings.fileNameTemplate, scale: scale)
         return try PreviewFiles.write(data, baseName: name, ext: format.rawValue, in: folder)
     }
 
@@ -144,15 +151,16 @@ final class OutputService {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    /// After a scrolling capture was not saved. True to try again.
-    static func offerSaveAgain() -> Bool {
+    /// Before an unsaved scrolling capture is thrown away. True to discard.
+    static func confirmDiscard() -> Bool {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = screenshotText("滚动截图尚未保存", "The scrolling capture is not saved")
-        alert.informativeText = screenshotText("丢弃后无法找回。", "A discarded capture cannot be recovered.")
-        alert.addButton(withTitle: screenshotText("再次保存…", "Save again…"))
+        alert.messageText = screenshotText("丢弃滚动截图？", "Discard the scrolling capture?")
+        alert.informativeText = screenshotText("它还没有复制或保存，丢弃后无法找回。",
+                                               "It has not been copied or saved and cannot be recovered.")
+        alert.addButton(withTitle: screenshotText("保留", "Keep"))
         alert.addButton(withTitle: screenshotText("丢弃", "Discard"))
-        return alert.runModal() == .alertFirstButtonReturn
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     func bringSavePanelForward() {

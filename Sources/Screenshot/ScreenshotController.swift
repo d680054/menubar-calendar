@@ -31,6 +31,9 @@ final class ScreenshotController: ObservableObject {
     private var session: CaptureSession?
     /// A running scrolling capture; `busy` stays true for it.
     private var scroll: AnyObject?
+    /// The panel with a finished scrolling capture. It does not block new
+    /// screenshots.
+    private var result: ScrollResultPanel?
     /// True from the shortcut press until the output step is over.
     private var busy = false
     /// True only while waiting for the screen images.
@@ -87,10 +90,12 @@ final class ScreenshotController: ObservableObject {
 
     func capture() {
         guard #available(macOS 14.0, *) else { return }
-        if busy {
+        // A question is on screen, or a save panel: finish that first.
+        if result?.flow.work == .saving || busy {
             output.bringSavePanelForward()
             return
         }
+        if result?.asking == true { return }
         busy = true
 
         guard CGPreflightScreenCaptureAccess() else {
@@ -209,7 +214,12 @@ final class ScreenshotController: ObservableObject {
                 self.busy = false
             }
         case .scroll(let area):
-            if #available(macOS 14.0, *) { startScroll(area) } else { busy = false }
+            if #available(macOS 14.0, *), result?.flow.replace() ?? true {
+                startScroll(area)
+            } else {
+                busy = false
+                result?.takeFocus()
+            }
         case .failed(let error):
             fail(error)
         }
@@ -228,6 +238,7 @@ final class ScreenshotController: ObservableObject {
 
     private func scrollEnded(_ area: ScrollArea, _ result: ScrollResult) {
         scroll = nil
+        // A failed or cancelled capture leaves no panel behind.
         guard result.end.keeps else {
             busy = false
             return
@@ -238,35 +249,29 @@ final class ScreenshotController: ObservableObject {
             busy = false
             return
         }
+        showResult(Screenshot(image: image, scale: area.scale, rect: area.rect, region: area.region),
+                   screen: area.screenFrame, end: result.end, error: result.error)
+        busy = false
+    }
+
+    private func showResult(_ shot: Screenshot, screen: CGRect, end: ScrollEnd, error: String?) {
         // Say why it stopped by itself.
         let why: String?
-        switch result.end {
-        case .limit: why = screenshotText("已达到长度上限。", "The length limit was reached.")
-        case .streamError: why = screenshotText("屏幕捕捉中断。", "Screen capture stopped.") + (result.error.map { "\n" + $0 } ?? "")
+        switch end {
+        case .limit: why = screenshotText("已达到长度上限，这是已截取的部分。", "The length limit was reached.")
+        case .streamError: why = screenshotText("屏幕捕捉中断。", "Screen capture stopped.") + (error.map { " " + $0 } ?? "")
         case .displayChange: why = screenshotText("显示器配置发生了变化。", "The display setup changed.")
         default: why = nil
         }
-        if let why {
-            OutputService.showError(screenshotText("滚动截图已停止", "Scrolling capture stopped"),
-                                    detail: why + "\n" + screenshotText("已截取的部分将被保存。", "What was captured will be saved."))
+        let panel = ScrollResultPanel(shot: shot, screenFrame: screen, note: why, output: output)
+        panel.onDelivered = { [weak self] file in self?.completed(file: file) }
+        panel.onSignal = { [weak self] in self?.signalDone() }
+        panel.onRemember = { [weak self] in self?.remember(shot) }
+        panel.onClose = { [weak self, weak panel] in
+            if self?.result === panel { self?.result = nil }
         }
-        saveScroll(Screenshot(image: image, scale: area.scale, rect: area.rect, region: area.region))
-    }
-
-    /// Keeps the image until it is written or the user discards it.
-    private func saveScroll(_ shot: Screenshot) {
-        output.saveLarge(shot) { [weak self] saved in
-            guard let self else { return }
-            if let saved {
-                self.remember(shot)
-                self.completed(file: saved)
-                self.busy = false
-            } else if OutputService.offerSaveAgain() {
-                self.saveScroll(shot)
-            } else {
-                self.busy = false
-            }
-        }
+        result = panel
+        panel.show()
     }
 
     /// The app is quitting: give back the keys and the stream.

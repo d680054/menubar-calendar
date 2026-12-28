@@ -1684,5 +1684,281 @@ do {
     }
 }
 
+// MARK: Result panel logic
+
+@MainActor
+final class FakeResult: ResultEffects {
+    var format: ImageFormat = .jpg
+    var log: [String] = []
+    var data: Data? = Data(count: 10)
+    var copies = true
+    var saved: URL? = URL(fileURLWithPath: "/tmp/x.jpg")
+    var openError: Error?
+    var discard = true
+    /// Held back when `later` is set, to press again while busy.
+    var later = false
+    var pending: (() -> Void)?
+    var during: (() -> Void)?
+    func encode(_ format: ImageFormat, done: @escaping @MainActor (Data?) -> Void) {
+        log.append("encode \(format.rawValue)")
+        let data = self.data
+        if later { pending = { MainActor.assumeIsolated { done(data) } } } else { done(data) }
+    }
+    func copy(_ data: Data) -> Bool { log.append("copy"); return copies }
+    func save(_ data: Data, format: ImageFormat, done: @escaping @MainActor (URL?) -> Void) {
+        log.append("save \(format.rawValue)")
+        done(saved)
+    }
+    func openInPreview(_ data: Data, format: ImageFormat, done: @escaping @MainActor (Error?) -> Void) {
+        log.append("open \(format.rawValue)")
+        done(openError)
+    }
+    func recognizeText() { log.append("text") }
+    func confirmDiscard() -> Bool { log.append("ask"); during?(); return discard }
+    func delivered(file: URL?) { log.append(file == nil ? "done copy" : "done save") }
+    func signal() { log.append("signal") }
+    func remember() { log.append("remember") }
+    func close(restoreFocus: Bool) { log.append(restoreFocus ? "close+focus" : "close") }
+    func takeFocus() { log.append("focus") }
+    func refresh() {}
+}
+
+MainActor.assumeIsolated {
+    @MainActor func panel(limit: Int = 100, _ set: (FakeResult) -> Void = { _ in }) -> (ResultFlow, FakeResult) {
+        let fake = FakeResult()
+        set(fake)
+        return (ResultFlow(effects: fake, copyLimit: limit), fake)
+    }
+    var (flow, fake) = panel()
+    flow.press(.copy)
+    expect(fake.log, ["encode png", "copy", "done copy", "remember", "close+focus"], "Copy: PNG, notify, close, focus")
+    flow.press(.save)
+    expect(fake.log.count, 5, "nothing after closing")
+
+    (flow, fake) = panel()
+    flow.press(.save)
+    expect(fake.log, ["encode jpg", "save jpg", "done save", "remember", "close+focus"], "Save closes")
+
+    (flow, fake) = panel { $0.saved = nil }
+    flow.press(.save)
+    expect(fake.log, ["encode jpg", "save jpg", "focus"], "cancelled or failed save stays, takes focus")
+    expect([flow.closed, flow.busy, flow.delivered], [false, false, false], "and the image is kept")
+    flow.press(.save)
+    expect(fake.log.count, 6, "can try again")
+
+    (flow, fake) = panel()
+    flow.press(.preview)
+    expect(fake.log, ["encode jpg", "open jpg", "signal", "remember"], "Preview: format setting, stays, no notification")
+    flow.requestClose()
+    expect(fake.log.suffix(1), ["close+focus"], "no question after Preview")
+
+    (flow, fake) = panel { $0.openError = CocoaError(.fileNoSuchFile) }
+    flow.press(.preview)
+    expect([flow.closed, flow.delivered], [false, false], "Preview failure stays")
+    if case .previewFailed = flow.message { expect(true, true, "says Preview failed") }
+    else { expect(true, false, "says Preview failed") }
+
+    (flow, fake) = panel()
+    flow.press(.text)
+    expect(fake.log, ["text", "signal", "remember"], "Text: stays, no notification, no clipboard")
+    flow.requestClose()
+    expect(fake.log.suffix(2), ["ask", "close+focus"], "Text alone still asks")
+
+    (flow, fake) = panel()
+    flow.press(.discard)
+    expect(fake.log, ["close+focus"], "Discard closes without asking")
+
+    (flow, fake) = panel { $0.discard = false }
+    flow.press(.close)
+    expect(fake.log, ["ask"], "Esc asks and can be refused")
+    expect([flow.closed, flow.busy], [false, false], "stays")
+    fake.discard = true
+    flow.press(.close)
+    expect(fake.log, ["ask", "ask", "close+focus"], "Esc asks, then discards")
+
+    (flow, fake) = panel()
+    fake.during = { [unowned flow] in MainActor.assumeIsolated { flow.press(.copy); flow.requestClose() } }
+    flow.requestClose()
+    expect(fake.log, ["ask", "close+focus"], "presses during the question are ignored")
+
+    (flow, fake) = panel { $0.discard = false }
+    expect(flow.replace(), false, "a new capture asks; refused keeps this one")
+    fake.discard = true
+    expect(flow.replace(), true, "accepted")
+    expect(fake.log, ["ask", "ask", "close"], "replaced without moving focus")
+    (flow, fake) = panel()
+    flow.press(.preview)
+    expect(flow.replace(), true, "replaced without a question once opened")
+    expect(fake.log.contains("ask"), false, "no question")
+
+    (flow, fake) = panel { $0.later = true }
+    flow.press(.copy)
+    for button in ResultButton.allCases { flow.press(button) }
+    flow.requestClose()
+    expect(flow.replace(), false, "not replaced while working")
+    expect(fake.log, ["encode png"], "double presses blocked while encoding")
+    expect(flow.work, .copying, "progress state")
+    fake.pending?()
+    expect(fake.log.filter { $0 == "copy" }.count, 1, "one copy")
+
+    (flow, fake) = panel(limit: 9)
+    flow.press(.copy)
+    expect(fake.log, ["encode png"], "too large: clipboard untouched")
+    expect(flow.message, .copyTooLarge, "says so")
+    expect(flow.closed, false, "stays")
+    (flow, fake) = panel(limit: 10)
+    flow.press(.copy)
+    expect(fake.log.contains("copy"), true, "at the limit it copies")
+
+    (flow, fake) = panel { $0.copies = false }
+    flow.press(.copy)
+    expect([flow.message == .copyFailed, flow.closed, fake.log.contains("done copy")], [true, false, false], "copy failure")
+
+    (flow, fake) = panel { $0.data = nil }
+    flow.press(.save)
+    expect(flow.message, .encodeFailed(.jpg), "encoding failed")
+    expect(flow.saveFormat, .png, "offers the other format")
+    fake.data = Data(count: 1)
+    flow.press(.save)
+    expect(fake.log, ["encode jpg", "encode png", "save png", "done save", "remember", "close+focus"], "saved as the other")
+
+    // Nothing but Copy touches the clipboard.
+    for button in ResultButton.allCases where button != .copy {
+        (flow, fake) = panel()
+        flow.press(button)
+        flow.requestClose()
+        expect(fake.log.contains("copy"), false, "no clipboard change: \(button)")
+    }
+
+    func key(_ c: String, _ code: UInt16 = 0, command: Bool = false, other: Bool = false) -> ResultKey? {
+        ResultKey.from(characters: c, keyCode: code, command: command, otherModifiers: other)
+    }
+    expect([key("c", command: true), key("s", command: true), key("p"), key("o"), key("\u{1b}", 53), key("w", command: true)],
+           [.button(.copy), .button(.save), .button(.preview), .button(.text), .close, .close], "panel keys")
+    expect([key("c"), key("s"), key("p", command: true), key("\r", 36), key(" ", 49), key("c", command: true, other: true)],
+           [nil, nil, nil, nil, nil, nil], "other keys, Return and Space do nothing")
+}
+
+// MARK: Thumbnail
+
+do {
+    expect([Thumbnail.size(width: 1500, height: 30_000, wanted: 600).width, Thumbnail.size(width: 1500, height: 30_000, wanted: 600).height], [600, 12_000], "thumbnail size")
+    expect(Thumbnail.size(width: 200, height: 1000, wanted: 600).width, 200, "never wider than the image")
+    let long = Thumbnail.size(width: 600, height: 65_500, wanted: 600)
+    expect(long.width * long.height <= Thumbnail.maxPixels, true, "very long one reduced more")
+    // Red on top, blue below, in slices, top first.
+    let w = 100, h = 9000
+    var p = [UInt8](repeating: 255, count: w * h * 4)
+    for y in 0..<h { for x in 0..<w { let i = (y * w + x) * 4; p[i] = y < h / 2 ? 0 : 255; p[i + 1] = 0; p[i + 2] = y < h / 2 ? 255 : 0 } }
+    let image = ScrollCanvas.image(Data(p), width: w, height: h, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)!
+    let slices = Thumbnail.slices(image, wanted: 50)
+    expect(slices.map(\.height), [2000, 2000, 500], "slices")
+    expect(slices.map(\.width), [50, 50, 50], "slice width")
+    func red(_ image: CGImage) -> Bool {
+        let data = image.dataProvider!.data! as Data
+        return data[2] > 200 && data[0] < 50
+    }
+    expect([red(slices[0]), red(slices[2])], [true, false], "top slice first")
+}
+
+// MARK: Text from tall images
+
+do {
+    let t = TextTiles.tiles(width: 1500, height: 30_000)
+    expect(t.allSatisfy { $0.height == 2000 }, true, "tile height")
+    expect([t.first!.minY, t.last!.maxY], [0, 30_000], "tiles cover the image")
+    expect(zip(t, t.dropFirst()).allSatisfy { $0.maxY - $1.minY >= CGFloat(TextTiles.overlap) && $1.minY > $0.minY }, true, "overlaps")
+    expect(TextTiles.tiles(width: 1500, height: 900), [r(0, 0, 1500, 900)], "one tile")
+    expect(TextTiles.tiles(width: 100, height: 3000).first!.height, 800, "narrow images get shorter tiles")
+
+    let two = [r(0, 0, 500, 2000), r(0, 1760, 500, 2000)], h = 3760
+    func line(_ s: String, top: CGFloat, height: CGFloat = 40) -> TextPiece {
+        TextPiece(string: s, box: r(20, CGFloat(h) - top - height, 200, height))
+    }
+    func merged(_ a: [TextPiece], _ b: [TextPiece]) -> [String] {
+        TextTiles.merged([a, b], tiles: two, height: h).sorted { $0.box.midY > $1.box.midY }.map(\.string)
+    }
+    expect(merged([line("same", top: 1850)], [line("same", top: 1852)]), ["same"], "seen twice, kept once")
+    expect(merged([line("ok", top: 1800), line("ok", top: 1850)], [line("ok", top: 1801), line("ok", top: 1851)]),
+           ["ok", "ok"], "a message sent twice stays twice")
+    expect(merged([line("cut", top: 1975, height: 25)], [line("whole", top: 1975)]), ["whole"], "the whole one wins")
+    expect(merged([line("whole", top: 1745)], [line("cut", top: 1760, height: 25)]), ["whole"], "cut at the top of the next")
+    expect(merged([line("reading A", top: 1850)], [line("reading B", top: 1851)]).count, 1, "same place read differently")
+}
+
+/// Six digits for line `i`, very unlike those of its neighbours, so one misread
+/// digit cannot pass for another line.
+func tallCode(_ i: Int) -> Int { 100_000 + (i + 1) * 48_271 % 900_000 }
+
+/// A tall page of chat-like lines, 2 px per point. Each line has its number;
+/// now and then the same short message comes twice in a row.
+func tallPage(_ make: (Int) -> String, repeated: String, rows: Int, pitch: CGFloat) -> (CGImage, [String]) {
+    let width = 500, height = Int(CGFloat(rows) * pitch) + 40
+    let c = CGContext(data: nil, width: width * 2, height: height * 2, bitsPerComponent: 8, bytesPerRow: 0,
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    c.scaleBy(x: 2, y: 2)
+    c.setFillColor(CGColor(gray: 1, alpha: 1))
+    c.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+    var lines: [String] = []
+    for i in 0..<rows {
+        // Pairs sit across every tile's overlap as well as inside tiles.
+        lines.append(i % 9 == 4 || i % 9 == 5 ? repeated : make(i))
+        NSAttributedString(string: lines[i], attributes: [.font: NSFont.systemFont(ofSize: 16),
+                                                          .foregroundColor: NSColor.black])
+            .draw(at: CGPoint(x: 16, y: CGFloat(height) - 40 - CGFloat(i) * pitch))
+    }
+    NSGraphicsContext.current = nil
+    return (c.makeImage()!, lines)
+}
+
+do {
+    let pages: [(String, (Int) -> String, String)] = [
+        ("English", { "Order \(tallCode($0)) has left the warehouse today" }, "Sounds good, thanks"),
+        ("Chinese", { "第\(tallCode($0))号订单今天已经从仓库发出" }, "好的，没有问题"),
+        ("mixed", { "订单 \(tallCode($0)) 已经在 Sydney 仓库 shipped" }, "OK 没有问题 thanks")
+    ]
+    /// Letters and digits only: punctuation width is Vision's choice.
+    func bare(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
+    for (name, make, repeated) in pages {
+        // 30 pt apart at 2x: about 15,000 px.
+        let (image, lines) = tallPage(make, repeated: repeated, rows: 250, pitch: 30)
+        var steps: [(Int, Int)] = []
+        let lock = NSLock()
+        let start = Date()
+        let text = (try? TextRecognizer.tallText(in: image, cancel: TextCancel()) { done, total in
+            lock.withLock { steps.append((done, total)) }
+        }) ?? "<failed>"
+        let got = text.split(separator: "\n").map { bare(String($0)) }
+        // Lines are compared in order: a lost or doubled one puts another
+        // line's digits in its place. One digit may be misread by Vision.
+        let wrong = zip(got, lines.map(bare)).map { pair -> Int in
+            let a = pair.0.filter(\.isNumber), b = pair.1.filter(\.isNumber)
+            return a.count == b.count ? zip(a, b).filter { $0 != $1 }.count : 6
+        }
+        let misplaced = wrong.filter { $0 > 1 }.count, misread = wrong.filter { $0 == 1 }.count
+        let wanted = lines.filter { $0 == repeated }.count
+        let repeats = got.filter { $0 == bare(repeated) }.count
+        let exact = zip(got, lines.map(bare)).filter { $0 == $1 }.count
+        print("tall \(name): \(image.width)x\(image.height), \(TextTiles.tiles(width: image.width, height: image.height).count) tiles, \(got.count)/\(lines.count) lines, \(misplaced) out of place, \(misread) with a digit misread, repeats \(repeats)/\(wanted), exact \(exact), \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+        expect(got.count, lines.count, "tall \(name): line count")
+        expect(misplaced, 0, "tall \(name): none lost or doubled")
+        expect(repeats, wanted, "tall \(name): repeated messages kept")
+        expect(steps.map(\.0) == Array(1...steps.count) && steps.last.map { $0.0 == $0.1 } == true, true, "tall \(name): progress \(steps.last ?? (0, 0))")
+        expect(zip(steps, steps.dropFirst()).allSatisfy { Double($0.0) / Double($0.1) <= Double($1.0) / Double($1.1) }, true, "tall \(name): progress never goes back")
+    }
+    let (image, _) = tallPage(pages[0].1, repeated: "x", rows: 250, pitch: 30)
+    let cancel = TextCancel()
+    var reads = 0
+    do {
+        _ = try TextRecognizer.tallText(in: image, cancel: cancel) { _, _ in reads += 1; cancel.cancel() }
+        expect(true, false, "cancel stops recognition")
+    } catch {
+        expect(cancel.isCancelled, true, "cancel stops recognition")
+        expect(reads <= TextTiles.atOnce, true, "no further tiles after cancel (\(reads))")
+    }
+}
+
 print("\(checks) checks, \(failures) failures")
 exit(failures == 0 ? 0 : 1)

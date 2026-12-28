@@ -38,60 +38,108 @@ struct ScrollFrame {
     }
 }
 
-/// Rows of equal length in fixed-size strips.
-struct StripStore {
-    static let stripRows = 256
+/// Memory mapped directly, so that giving it back really does: the heap keeps
+/// freed blocks of this size, which doubled the memory of a long capture.
+private enum Pages {
+    static func allocate(_ count: Int) -> UnsafeMutableRawPointer {
+        let base = mmap(nil, count, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0)
+        guard let base, base != MAP_FAILED else { fatalError("out of memory") }
+        return base
+    }
+}
 
-    let rowBytes: Int
-    private var strips: [[UInt8]] = []
-    private(set) var count = 0
+private final class Strip {
+    let base: UnsafeMutableRawPointer
+    let capacity: Int
 
-    init(rowBytes: Int) { self.rowBytes = rowBytes }
-
-    mutating func truncate(to rows: Int) {
-        let rows = max(0, min(rows, count))
-        let full = rows / Self.stripRows, rest = rows % Self.stripRows
-        strips.removeLast(strips.count - full - (rest > 0 ? 1 : 0))
-        if rest > 0 { strips[full].removeLast(strips[full].count - rest * rowBytes) }
-        count = rows
+    init(capacity: Int) {
+        self.capacity = capacity
+        base = Pages.allocate(capacity)
     }
 
+    deinit { munmap(base, capacity) }
+}
+
+/// Rows of equal length in fixed-size strips.
+struct StripStore {
+    private static let stripBytes = 4 << 20
+
+    let rowBytes: Int
+    private let stripRows: Int
+    private var strips: [Strip] = []
+    private(set) var count = 0
+
+    init(rowBytes: Int) {
+        self.rowBytes = rowBytes
+        stripRows = max(1, Self.stripBytes / max(rowBytes, 1))
+    }
+
+    mutating func truncate(to rows: Int) {
+        count = max(0, min(rows, count))
+        strips.removeLast(strips.count - (count + stripRows - 1) / stripRows)
+    }
+
+    /// The strip holding row `y`, not shared with a copy of this store.
+    private mutating func writable(_ y: Int) -> Strip {
+        let i = y / stripRows
+        if !isKnownUniquelyReferenced(&strips[i]) {
+            let copy = Strip(capacity: strips[i].capacity)
+            copy.base.copyMemory(from: strips[i].base, byteCount: copy.capacity)
+            strips[i] = copy
+        }
+        return strips[i]
+    }
+
+    /// Whole rows only.
     mutating func append(_ bytes: ArraySlice<UInt8>) {
-        var next = bytes.startIndex
-        while next < bytes.endIndex {
-            if count % Self.stripRows == 0 {
-                strips.append([])
-                strips[strips.count - 1].reserveCapacity(Self.stripRows * rowBytes)
+        bytes.withUnsafeBytes { source in
+            guard let from = source.baseAddress else { return }
+            var next = 0
+            while next + rowBytes <= source.count {
+                if count / stripRows == strips.count { strips.append(Strip(capacity: stripRows * rowBytes)) }
+                let row = count % stripRows
+                let rows = min(stripRows - row, (source.count - next) / rowBytes)
+                writable(count).base.advanced(by: row * rowBytes)
+                    .copyMemory(from: from + next, byteCount: rows * rowBytes)
+                count += rows
+                next += rows * rowBytes
             }
-            let room = (Self.stripRows - count % Self.stripRows) * rowBytes
-            let end = min(bytes.endIndex, next + room)
-            strips[strips.count - 1] += bytes[next..<end]
-            count += (end - next) / rowBytes
-            next = end
         }
     }
 
     func row(_ y: Int) -> ArraySlice<UInt8> {
-        let start = (y % Self.stripRows) * rowBytes
-        return strips[y / Self.stripRows][start..<(start + rowBytes)]
+        let start = strips[y / stripRows].base + (y % stripRows) * rowBytes
+        return ArraySlice(UnsafeRawBufferPointer(start: start, count: rowBytes))
     }
 
     mutating func overwrite(row y: Int, at offset: Int, with bytes: ArraySlice<UInt8>) {
-        let start = (y % Self.stripRows) * rowBytes + offset
-        strips[y / Self.stripRows].replaceSubrange(start..<(start + bytes.count), with: bytes)
+        let target = writable(y).base + (y % stripRows) * rowBytes + offset
+        bytes.withUnsafeBytes { source in
+            if let from = source.baseAddress { target.copyMemory(from: from, byteCount: source.count) }
+        }
     }
 
     /// All rows in one buffer, releasing each strip as it is copied.
     mutating func join(extra: ArraySlice<UInt8>) -> Data {
-        var data = Data(capacity: count * rowBytes + extra.count)
-        for i in strips.indices {
-            data.append(contentsOf: strips[i])
-            strips[i] = []
+        let total = count * rowBytes + extra.count
+        guard total > 0 else { return Data() }
+        let base = Pages.allocate(total)
+        var next = 0, left = count
+        strips.reverse()
+        while left > 0 {
+            let rows = min(stripRows, left)
+            let strip = strips.removeLast()
+            // Unmapped only once it has been copied.
+            withExtendedLifetime(strip) { (base + next).copyMemory(from: strip.base, byteCount: rows * rowBytes) }
+            next += rows * rowBytes
+            left -= rows
         }
         strips = []
         count = 0
-        data.append(contentsOf: extra)
-        return data
+        extra.withUnsafeBytes { source in
+            if let from = source.baseAddress { (base + next).copyMemory(from: from, byteCount: source.count) }
+        }
+        return Data(bytesNoCopy: base, count: total, deallocator: .unmap)
     }
 }
 
