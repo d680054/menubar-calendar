@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.3.1">
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.3.3">
 
 <header class="nav">
   <div class="wrap nav-inner">
@@ -38,7 +38,7 @@
         </svg>
         下载 macOS 版 (.dmg)
       </a>
-      <div class="hero-meta">免费 · v<span id="versionText">1.3.1</span> · macOS 13+（截图需 14+，翻译需 15+）· Apple Silicon 与 Intel · 离线可用</div>
+      <div class="hero-meta">免费 · v<span id="versionText">1.3.3</span> · macOS 13+（截图需 14+，翻译需 15+）· Apple Silicon 与 Intel · 离线可用</div>
       <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">查看全部版本 / SHA256 校验值</a></div>
     </div>
   </section>
@@ -148,7 +148,7 @@
         <div class="card feature">
           <div class="ico">✂️</div>
           <h3>截图与标注（macOS 14+）</h3>
-          <p>按 ⌃⌘A 框选区域或点选窗口；矩形、箭头、画笔、文字、序号、六色荧光笔高亮、马赛克和实心遮盖。复制或保存为 jpg / png。</p>
+          <p>按 ⌃⌘A 框选区域或点选窗口；矩形、箭头、画笔、文字、序号、六色荧光笔高亮、马赛克和实心遮盖。复制、保存为 jpg / png，或用系统分享菜单发送（隔空投送、邮件、信息等）。</p>
         </div>
         <div class="card feature">
           <div class="ico">📜</div>
@@ -188,7 +188,7 @@
       </details>
       <details class="faq">
         <summary>截图、识别的文字和译文会上传吗？</summary>
-        <p>不会。截图、拼接和文字识别都在这台 Mac 上完成，应用不上传图片、识别结果或译文。应用自己联网只是为了下载日历订阅（ICS）数据。翻译由 Apple 的系统翻译在这台 Mac 上处理；Apple 说明它可能收集使用数据，但不包括文字内容。语言包没装时，需要经系统下载一次。</p>
+        <p>应用自己不上传任何内容；只有当你用自己选择的服务分享截图时，应用才会把它发出这台 Mac。截图、拼接和文字识别都在本机完成。应用自己联网只是为了下载日历订阅（ICS）数据。翻译由 Apple 的系统翻译在这台 Mac 上处理；Apple 说明它可能收集使用数据，但不包括文字内容。语言包没装时，需要经系统下载一次。</p>
       </details>
       <details class="faq">
         <summary>⌃⌘A 和别的应用冲突怎么办？</summary>
@@ -196,7 +196,7 @@
       </details>
       <details class="faq">
         <summary>支持 Intel Mac 吗？</summary>
-        <p>下载的是通用版本，已为 Apple Silicon（M1/M2/M3/M4 等）和 Intel 编译，用同一个文件。Intel 版目前只在 Rosetta 下通过了测试（文字识别除外），<strong>还没有在真实的 Intel Mac 上测试过</strong>，文字识别和翻译在 Intel Mac 上可能不可用。日历要求 macOS 13 或更高，截图要求 14 或更高，翻译要求 15 或更高。</p>
+        <p>下载的是通用版本，已为 Apple Silicon（M1/M2/M3/M4 等）和 Intel 编译，用同一个文件。已在一台真实的 Intel Mac（macOS 15.7.4）上用 1.3.2 测试版检查过设置、截图、文字识别和翻译。日历要求 macOS 13 或更高，截图要求 14 或更高，翻译要求 15 或更高。</p>
       </details>
       <details class="faq">
         <summary>应用在哪里打开设置？如何退出？</summary>
@@ -216,7 +216,7 @@
       </details>
       <details class="faq">
         <summary>怎么自己从源码构建？</summary>
-        <p>需要 macOS 13+ 与 Xcode Command Line Tools。克隆仓库后执行 <code>./scripts/package-release.sh 1.3.1</code>，构建产物在 <code>dist/MenubarCalendar.dmg</code>。</p>
+        <p>需要 macOS 13+ 与 Xcode Command Line Tools。克隆仓库后执行 <code>./scripts/package-release.sh 1.3.3</code>，构建产物在 <code>dist/MenubarCalendar.dmg</code>。</p>
       </details>
     </div>
   </section>

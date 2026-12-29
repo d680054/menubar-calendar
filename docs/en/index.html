@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="../assets/icon.png">
 <link rel="stylesheet" href="../style.css">
 </head>
-<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.3.1">
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.3.3">
 
 <header class="nav">
   <div class="wrap nav-inner">
@@ -38,7 +38,7 @@
         </svg>
         Download for macOS (.dmg)
       </a>
-      <div class="hero-meta">Free · v<span id="versionText">1.3.1</span> · macOS 13+ (screenshots 14+, translation 15+) · Apple Silicon &amp; Intel · Works offline</div>
+      <div class="hero-meta">Free · v<span id="versionText">1.3.3</span> · macOS 13+ (screenshots 14+, translation 15+) · Apple Silicon &amp; Intel · Works offline</div>
       <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">All releases / SHA256 checksums</a></div>
     </div>
   </section>
@@ -148,7 +148,7 @@
         <div class="card feature">
           <div class="ico">✂️</div>
           <h3>Screenshots &amp; annotation (macOS 14+)</h3>
-          <p>Press ⌃⌘A to select an area or click a window; add rectangles, arrows, pencil, text, numbers, a six-colour highlighter, pixelate or a solid cover. Copy or save as jpg / png.</p>
+          <p>Press ⌃⌘A to select an area or click a window; add rectangles, arrows, pencil, text, numbers, a six-colour highlighter, pixelate or a solid cover. Copy, save as jpg / png, or share through the macOS share menu (AirDrop, Mail, Messages and so on).</p>
         </div>
         <div class="card feature">
           <div class="ico">📜</div>
@@ -188,7 +188,7 @@
       </details>
       <details class="faq">
         <summary>Are my screenshots, recognised text or translations uploaded?</summary>
-        <p>No. Capture, stitching and text recognition all happen on your Mac, and the app does not upload images, recognised text or translations. The app itself goes online only to download calendar (ICS) feeds. Translation is done by Apple’s system translation on your Mac; Apple says it may collect usage data, but not the text. A language that is not installed needs a one-time download through macOS.</p>
+        <p>The app uploads nothing itself; it sends a screenshot off your Mac only when you share it with a service you choose. Capture, stitching and text recognition all happen on your Mac. The app goes online on its own only to download calendar (ICS) feeds. Translation is done by Apple’s system translation on your Mac; Apple says it may collect usage data, but not the text. A language that is not installed needs a one-time download through macOS.</p>
       </details>
       <details class="faq">
         <summary>What if ⌃⌘A clashes with another app?</summary>
@@ -196,7 +196,7 @@
       </details>
       <details class="faq">
         <summary>Does it support Intel Macs?</summary>
-        <p>The download is a universal app, compiled for both Apple silicon (M1/M2/M3/M4) and Intel. The Intel build has passed the tests under Rosetta except text recognition, and <strong>has not yet been tested on a real Intel Mac</strong>, so text recognition and translation may not work there. The calendar needs macOS 13 or later, screenshots 14, translation 15.</p>
+        <p>The download is a universal app, compiled for both Apple silicon (M1/M2/M3/M4) and Intel. On a real Intel Mac (macOS 15.7.4), Settings, screenshots, text recognition and translation have been checked with a 1.3.2 test build. The calendar needs macOS 13 or later, screenshots 14, translation 15.</p>
       </details>
       <details class="faq">
         <summary>Where are the settings, and how do I quit?</summary>
@@ -216,7 +216,7 @@
       </details>
       <details class="faq">
         <summary>How do I build from source?</summary>
-        <p>You need macOS 13+ and Xcode Command Line Tools. Clone the repo and run <code>./scripts/package-release.sh 1.3.1</code>; the DMG is written to <code>dist/MenubarCalendar.dmg</code>.</p>
+        <p>You need macOS 13+ and Xcode Command Line Tools. Clone the repo and run <code>./scripts/package-release.sh 1.3.3</code>; the DMG is written to <code>dist/MenubarCalendar.dmg</code>.</p>
       </details>
     </div>
   </section>
