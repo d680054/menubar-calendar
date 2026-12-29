@@ -11,6 +11,11 @@ BUILD_DIR="$PROJECT_DIR/.build"
 APP_NAME="MenubarCalendar"
 BUNDLE_ID="com.example.menubar-calendar"  # Replace before App Store submission.
 APP_VERSION="${APP_VERSION:-1.2.0}"
+# Universal (Apple silicon and Intel) unless narrowed for a quick development
+# build, e.g. BUILD_ARCHS=arm64. package-release.sh only accepts universal.
+BUILD_ARCHS="${BUILD_ARCHS:-arm64 x86_64}"
+MIN_MACOS="13.0"
+# Has both architectures for MIN_MACOS.
 SDK_PATH="/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 
 if [[ ! -d "$SDK_PATH" ]]; then
@@ -27,21 +32,37 @@ echo "SDK: $SDK_PATH"
 rm -rf "$BUILD_DIR/app"
 mkdir -p "$BUILD_DIR/app"
 
-# Compile all sources into executable.
-echo "Compiling Swift sources..."
-swiftc \
-    -parse-as-library \
-    -O \
-    -module-cache-path "$PROJECT_DIR/.build/mc26" \
-    -sdk "$SDK_PATH" \
-    -target arm64-apple-macos13.0 \
-    "$PROJECT_DIR"/Sources/CalendarCore/*.swift \
-    "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
-    "$PROJECT_DIR"/Sources/Screenshot/*.swift \
-    "$PROJECT_DIR"/Sources/App/*.swift \
-    -o "$BUILD_DIR/app/$APP_NAME"
+# Compile each architecture from the same sources and flags, at the same time.
+echo "Compiling Swift sources for: $BUILD_ARCHS"
+PIDS=()
+SLICES=()
+for arch in $BUILD_ARCHS; do
+    swiftc \
+        -parse-as-library \
+        -O \
+        -module-cache-path "$PROJECT_DIR/.build/mc26" \
+        -sdk "$SDK_PATH" \
+        -target "$arch-apple-macos$MIN_MACOS" \
+        "$PROJECT_DIR"/Sources/CalendarCore/*.swift \
+        "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
+        "$PROJECT_DIR"/Sources/Screenshot/*.swift \
+        "$PROJECT_DIR"/Sources/App/*.swift \
+        -o "$BUILD_DIR/app/$APP_NAME-$arch" &
+    PIDS+=($!)
+    SLICES+=("$BUILD_DIR/app/$APP_NAME-$arch")
+done
+# Wait for every compiler, even after one has failed.
+FAILED=0
+for pid in "${PIDS[@]}"; do
+    wait "$pid" || FAILED=1
+done
+if [[ "$FAILED" != 0 ]]; then
+    echo "Error: compilation failed"
+    exit 1
+fi
+lipo -create "${SLICES[@]}" -output "$BUILD_DIR/app/$APP_NAME"
 
-echo "Binary compiled: $BUILD_DIR/app/$APP_NAME"
+echo "Binary compiled: $BUILD_DIR/app/$APP_NAME ($(lipo -archs "$BUILD_DIR/app/$APP_NAME"))"
 
 # Assemble .app bundle structure.
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
@@ -83,7 +104,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleVersion</key>
     <string>$APP_VERSION</string>
     <key>LSMinimumSystemVersion</key>
-    <string>13.0</string>
+    <string>$MIN_MACOS</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSHumanReadableCopyright</key>

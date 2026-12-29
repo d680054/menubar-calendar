@@ -5,13 +5,16 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SDK_PATH="/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk"
 OUT="$(mktemp -d)"
+# The other half of the universal app: TEST_ARCH=x86_64 (needs Rosetta on
+# Apple silicon).
+TEST_ARCH="${TEST_ARCH:-$(uname -m)}"
 trap 'rm -rf "$OUT"; defaults delete capture-route-tests >/dev/null 2>&1 || true' EXIT
 
 # Optimised: the scroll matching cases are far too slow otherwise.
 swiftc -O \
     -module-cache-path "$PROJECT_DIR/.build/mc26" \
     -sdk "$SDK_PATH" \
-    -target arm64-apple-macos13.0 \
+    -target "$TEST_ARCH-apple-macos13.0" \
     "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
     "$PROJECT_DIR"/Tests/ScreenshotCoreTests/main.swift \
     -o "$OUT/screenshot-tests"
@@ -23,7 +26,7 @@ swiftc -O \
 swiftc -O \
     -module-cache-path "$PROJECT_DIR/.build/mc26" \
     -sdk "$SDK_PATH" \
-    -target arm64-apple-macos13.0 \
+    -target "$TEST_ARCH-apple-macos13.0" \
     "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
     "$PROJECT_DIR"/Sources/Screenshot/HotKey.swift \
     "$PROJECT_DIR"/Sources/Screenshot/ScrollControls.swift \
@@ -45,7 +48,7 @@ done
 swiftc -O \
     -module-cache-path "$PROJECT_DIR/.build/mc26" \
     -sdk "$SDK_PATH" \
-    -target arm64-apple-macos13.0 \
+    -target "$TEST_ARCH-apple-macos13.0" \
     "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
     "${CAPTURE_SOURCES[@]}" \
     "$PROJECT_DIR"/Tests/CaptureRouteTests/main.swift \

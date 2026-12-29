@@ -1977,7 +1977,7 @@ do {
         expect(got.count, lines.count, "tall \(name): line count")
         expect(misplaced, 0, "tall \(name): none lost or doubled")
         expect(repeats, wanted, "tall \(name): repeated messages kept")
-        expect(steps.map(\.0) == Array(1...steps.count) && steps.last.map { $0.0 == $0.1 } == true, true, "tall \(name): progress \(steps.last ?? (0, 0))")
+        expect(!steps.isEmpty && steps.map(\.0) == Array(1..<steps.count + 1) && steps.last.map { $0.0 == $0.1 } == true, true, "tall \(name): progress \(steps.last ?? (0, 0))")
         expect(zip(steps, steps.dropFirst()).allSatisfy { Double($0.0) / Double($0.1) <= Double($1.0) / Double($1.1) }, true, "tall \(name): progress never goes back")
     }
     let (image, _) = tallPage(pages[0].1, repeated: "x", rows: 250, pitch: 30)
