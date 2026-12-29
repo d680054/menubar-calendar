@@ -699,40 +699,6 @@ for (scale, space) in [(1, CGColorSpace.sRGB), (2, CGColorSpace.displayP3)] {
     expect(AnnotationRenderer.export(cropped: cropped, crop: crop, imageHeight: full.height, scale: s,
                                      marks: marks) == nil, true, "\(scale)x no export without the source")
 
-    // Highlight: two overlapping holes, darkened once outside their union.
-    let holes = [r(30, 20, 50, 40), r(60, 40, 60.4, 30)]
-    let lit = export(holes.enumerated().map { mark(.highlight($0.element), $0.offset + 1) })
-    var bad = 0, dark = 0, bright = 0
-    for y in 0..<lit.height {
-        for x in 0..<lit.width {
-            let sx = x + Int(crop.minX), sy = y + Int(crop.minY)
-            let cell = r(CGFloat(sx) / s, CGFloat(full.height - sy - 1) / s, 1 / s, 1 / s)
-            let inside = holes.contains { $0.intersects(cell) }
-            let original = source[sx, sy], got = lit[x, y]
-            if inside {
-                bright += 1
-                if got != original { bad += 1 }
-            } else {
-                dark += 1
-                if (0..<3).contains(where: { abs(got[$0] * 2 - original[$0]) > 3 }) || got[3] != 255 { bad += 1 }
-            }
-        }
-    }
-    expect(bad, 0, "\(scale)x darkened by half, once, outside the union")
-    expect(dark > 1000 && bright > 1000, true, "\(scale)x both kinds checked (highlight)")
-
-    // Order: pixelated, then darkened, then marks at full strength.
-    let stacked = export([mark(.line(pt(20, 15), pt(100, 15))), mark(.highlight(r(120, 20, 20, 20)), 2),
-                          mark(.pixelate(r(30, 30, 40, 20)), 3, MarkStyle(color: .red, size: 12))])
-    let lx = Int(50 * s) - Int(crop.minX), ly = Int((height - 15) * s) - Int(crop.minY)
-    expect(stacked[lx, ly][0] > 200, true, "\(scale)x marks are not darkened")
-    let px = Int(50 * s), py = Int((height - 40) * s)
-    let blockValue = average(source, block: 12 * scale, x: px, y: py)
-    let got = stacked[px - Int(crop.minX), py - Int(crop.minY)]
-    expect((0..<3).allSatisfy { abs(got[$0] * 2 - blockValue[$0]) <= 3 }, true, "\(scale)x pixelation is darkened")
-
-    // A flat highlight darkens nothing.
-    expect(export([mark(.highlight(r(30, 30, 40, 1)))]).data, export([]).data, "\(scale)x tiny highlight ignored")
 }
 
 // Text under pixelation: black on white, at a normal UI size.
@@ -825,13 +791,13 @@ let blur = mark(.pixelate(r(20, 20, 80, 40)), 2, MarkStyle(color: .red, size: 12
 let glow = mark(.highlight(r(40, 30, 40, 20)), 3, MarkStyle(color: .red, size: 1))
 let layered = [note, glow, blur]
 expect(AnnotationGeometry.topmost(at: pt(60, 40), in: layered), 1, "line above highlight and pixelation")
-expect(AnnotationGeometry.topmost(at: pt(60, 30), in: layered), 3, "highlight border above pixelation")
+expect(AnnotationGeometry.topmost(at: pt(60, 30), in: layered), 3, "highlight above pixelation")
 expect(AnnotationGeometry.topmost(at: pt(60, 23), in: layered), 2, "pixelation hit anywhere")
-expect(AnnotationGeometry.topmost(at: pt(60, 40), in: [glow]), nil, "highlight inside does not block")
+expect(AnnotationGeometry.topmost(at: pt(60, 40), in: [glow]), 3, "highlight hit anywhere inside")
 
 // Tiny areas, flattening resizes, style targets.
 var thin = DrawingState()
-for tool in [MarkTool.pixelate, .highlight] {
+for tool in [MarkTool.pixelate] {
     thin.choose(tool)
     thin.beginDraw(at: pt(10, 10))
     thin.endGesture(at: pt(60, 11), constrain: false, bounds: r(0, 0, 200, 100))
@@ -842,10 +808,207 @@ for tool in [MarkTool.pixelate, .highlight] {
     thin.beginResize(.box(Handle(dx: 1, dy: 0)), at: pt(60, 35))
     thin.endGesture(at: pt(10, 35), constrain: false, bounds: r(0, 0, 200, 100))
     expect(AnnotationGeometry.frame(thin.marks[0]).width, 50, "\(tool) flattening resize reverted")
-    expect(thin.styleTarget?.tool, tool == .pixelate ? MarkTool.pixelate : nil, "\(tool) popover")
+    expect(thin.styleTarget?.tool, MarkTool.pixelate, "\(tool) popover")
     thin.deleteSelected()
     thin.choose(.select)
 }
+
+// The highlight marker: what counts as a drag, Shift, handles and colour.
+do {
+    let area = r(0, 0, 200, 100)
+    var pen = DrawingState()
+    pen.choose(.highlight)
+    for (end, kept) in [(pt(60, 11.5), false), (pt(12, 30), false), (pt(60, 12), true), (pt(13, 13), true)] {
+        pen.beginDraw(at: pt(10, 10))
+        pen.endGesture(at: end, constrain: false, bounds: area)
+        expect(pen.marks.count, kept ? 1 : 0, "highlight drag to \(end)")
+        if kept { pen.undo() }
+    }
+    pen.beginDraw(at: pt(10, 10))
+    pen.endGesture(at: pt(60, 40), constrain: true, bounds: area)
+    expect(AnnotationGeometry.frame(pen.marks[0]), r(10, 10, 50, 30), "Shift without an earlier highlight is free")
+    pen.beginDraw(at: pt(80, 50))
+    pen.endGesture(at: pt(150, 51), constrain: true, bounds: area)
+    expect(AnnotationGeometry.frame(pen.marks[1]), r(80, 50, 70, 30), "Shift keeps the earlier height")
+    pen.beginDraw(at: pt(80, 50))
+    pen.endGesture(at: pt(150, 40), constrain: true, bounds: area)
+    expect(AnnotationGeometry.frame(pen.marks[2]), r(80, 20, 70, 30), "Shift follows the drag downwards")
+    expect([pen.styleTarget?.style.color], [MarkColor.markerYellow], "yellow by default, with a popover")
+    pen.setColor(.markerPink)
+    expect([pen.marks[2].style.color, pen.markerColor, pen.color, pen.coverColor],
+           [.markerPink, .markerPink, .red, .black], "marker colour is its own")
+    pen.undo()
+    expect(pen.marks[2].style.color, .markerYellow, "recolour undone")
+    pen.redo()
+    expect(pen.marks[2].style.color, .markerPink, "and redone")
+    pen.beginMove(pen.marks[2].id, at: pt(100, 30))
+    pen.endGesture(at: pt(105, 35), constrain: false, bounds: area)
+    expect(AnnotationGeometry.frame(pen.marks[2]), r(85, 25, 70, 30), "moved")
+    pen.deleteSelected()
+    expect(pen.marks.count, 2, "deleted")
+    let strip = mark(.highlight(r(20, 20, 60, 3)), 1, MarkStyle(color: .markerYellow, size: 1))
+    expect(AnnotationGeometry.handles(strip).count, 6, "thin strip has no top and bottom middle handles")
+    expect(AnnotationGeometry.handle(at: pt(50, 21.5), of: strip) == nil, true, "its middle can be taken hold of")
+    expect(AnnotationGeometry.topmost(at: pt(50, 24), in: [strip]), 1, "with a little room around it")
+    expect(AnnotationGeometry.topmost(at: pt(50, 40), in: [strip]), nil, "but not far off")
+    expect(MarkColor.markers.count == 6 && MarkColor.pens.count == 8, true, "two palettes")
+}
+
+// Exported pixels of the marker, and the contrast of text under it.
+func rgb(_ color: CGColor) -> [Int] { color.components!.prefix(3).map { Int(($0 * 255).rounded()) } }
+func luminance(_ p: [Int]) -> Double {
+    let c = p.prefix(3).map { v -> Double in
+        let x = Double(v) / 255
+        return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+func contrast(_ a: [Int], _ b: [Int]) -> Double {
+    let x = luminance(a), y = luminance(b)
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}
+/// A 200 × 80 pt page: `paper`, with 10 pt columns of each ink from x = 20.
+func page(_ paper: [Int], _ inks: [[Int]], scale: Int, alpha: CGFloat = 1) -> CGImage {
+    let context = CGContext(data: nil, width: 200 * scale, height: 80 * scale, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+    func fill(_ c: [Int], _ rect: CGRect) {
+        context.setFillColor(CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                     components: c.map { CGFloat($0) / 255 } + [alpha])!)
+        context.fill(rect)
+    }
+    fill(paper, r(0, 0, 200, 80))
+    for (i, ink) in inks.enumerated() {
+        context.clear(r(20 + CGFloat(i) * 12, 10, 6, 60))
+        fill(ink, r(20 + CGFloat(i) * 12, 10, 6, 60))
+    }
+    return context.makeImage()!
+}
+func marked(_ image: CGImage, _ marks: [Annotation], scale: Int) -> Raw {
+    Raw(AnnotationRenderer.export(cropped: image, crop: r(0, 0, CGFloat(image.width), CGFloat(image.height)),
+                                  imageHeight: image.height, scale: CGFloat(scale), marks: marks,
+                                  frozen: FrozenImage(image: image, scale: CGFloat(scale)))!)
+}
+func glowing(_ rect: CGRect, _ color: MarkColor, _ id: Int = 1) -> Annotation {
+    mark(.highlight(rect), id, MarkStyle(color: color, size: 1))
+}
+func near<A: BinaryInteger, B: BinaryInteger>(_ a: [A], _ b: [B]) -> Bool { (0..<3).allSatisfy { abs(Int(a[$0]) - Int(b[$0])) <= 1 } }
+
+var lowestBlack = 99.0, lowestWhite = 99.0
+var lowest: [String: Double] = [:]
+for scale in [1, 2] {
+    let s = CGFloat(scale)
+    let inks = [[0, 0, 0], [110, 110, 115], [200, 0, 14], [30, 80, 200], [255, 255, 255]]
+    let papers: [(String, [Int], [[Int]])] = [
+        ("white", [255, 255, 255], inks), ("off-white", [240, 240, 240], inks),
+        ("black", [0, 0, 0], [[255, 255, 255], [170, 170, 170], [255, 105, 97], [120, 170, 255], [0, 0, 0]]),
+        ("dark", [30, 30, 30], [[255, 255, 255], [170, 170, 170], [255, 105, 97], [120, 170, 255], [0, 0, 0]]),
+        ("dark grey", [51, 51, 51], [[255, 255, 255], [170, 170, 170], [255, 105, 97], [120, 170, 255], [0, 0, 0]])
+    ]
+    let band = r(10.3, 20.6, 100.2, 30.5)
+    for (name, paper, inks) in papers {
+        let image = page(paper, inks, scale: scale), before = marked(image, [], scale: scale)
+        let darkPage = paper[0] < 100
+        for color in MarkColor.markers {
+            let out = marked(image, [glowing(band, color)], scale: scale)
+            let tone = rgb(darkPage ? color.darkTone : color.cgColor)
+            let pixels = FrozenImage(image: image, scale: s).pixelRect(band)
+            var wrong = 0, outside = 0
+            for y in 0..<out.height {
+                for x in 0..<out.width {
+                    if pixels.contains(CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)) {
+                        let was = before[x, y].map { Int($0) }
+                        let want = (0..<3).map { darkPage ? max(was[$0], tone[$0]) : (was[$0] * tone[$0] + 127) / 255 }
+                        if !near(out[x, y], want) || out[x, y][3] != 255 { wrong += 1 }
+                    } else if out[x, y] != before[x, y] { outside += 1 }
+                }
+            }
+            expect(wrong, 0, "\(scale)x \(color) on \(name): every pixel inside tinted")
+            expect(outside, 0, "\(scale)x \(color) on \(name): nothing outside changes")
+            // Contrast of each ink against the paper, from the exported pixels.
+            let y = out.height - Int(35 * s)
+            let ground = out[Int(14 * s), y].map { Int($0) }
+            for (i, ink) in inks.enumerated() where ink != paper {
+                let seen = out[Int((23 + CGFloat(i) * 12) * s), y].map { Int($0) }
+                let after = contrast(seen, ground), key = "\(ink) on \(name)"
+                lowest[key] = min(lowest[key] ?? 99, after)
+                if ink == [0, 0, 0] && !darkPage { lowestBlack = min(lowestBlack, after) }
+                if ink == [255, 255, 255] && darkPage { lowestWhite = min(lowestWhite, after) }
+            }
+        }
+    }
+
+    // Overlaps: the same colour never darkens, another colour replaces.
+    let white = page([255, 255, 255], [], scale: scale)
+    let first = glowing(r(10, 20, 60, 30), .markerYellow), second = glowing(r(40, 30, 60, 30), .markerYellow, 2)
+    let both = marked(white, [first, second], scale: scale)
+    let overlap = both[Int(55 * s), both.height - Int(40 * s)]
+    expect(near(overlap, rgb(MarkColor.markerYellow.cgColor)), true, "\(scale)x overlap no darker (\(overlap))")
+    let mixed = marked(white, [first, glowing(r(40, 30, 60, 30), .markerBlue, 2)], scale: scale)
+    expect(near(mixed[Int(55 * s), mixed.height - Int(40 * s)], rgb(MarkColor.markerBlue.cgColor)), true,
+           "\(scale)x the later colour wins")
+
+    // A thin strip on whole image pixels, from a fractional position.
+    let strip = marked(white, [glowing(r(10.4, 20.3, 50.2, 3), .markerPink)], scale: scale)
+    let rows = (0..<strip.height).filter { strip[Int(30 * s), $0][1] != 255 }
+    expect(rows.count, scale == 1 ? 4 : 7, "\(scale)x thin strip rows")
+    expect(Set(rows.map { strip[Int(30 * s), $0] }).count, 1, "\(scale)x its edges are not blended")
+
+    // Clear and half-clear pixels keep their alpha.
+    for alpha in [CGFloat(0), 0.5] {
+        let glass = page([255, 255, 255], [], scale: scale, alpha: alpha)
+        let before = marked(glass, [], scale: scale), after = marked(glass, [glowing(r(10, 20, 60, 30), .markerGreen)], scale: scale)
+        var changed = 0
+        for y in 0..<after.height { for x in 0..<after.width where after[x, y][3] != before[x, y][3] { changed += 1 } }
+        expect(changed, 0, "\(scale)x alpha \(alpha) unchanged")
+    }
+
+    // Mostly dark content gets the dark blend; its light part is left alone.
+    let split = page([30, 30, 30], [[255, 255, 255]], scale: scale)
+    let across = marked(split, [glowing(r(10, 20, 100, 30), .markerYellow)], scale: scale)
+    expect(near(across[Int(23 * s), across.height - Int(35 * s)], [255, 255, 255]), true, "\(scale)x light ink on dark stays white")
+
+    // Pixelated under it, covers and other marks over it.
+    let text = page([255, 255, 255], [[0, 0, 0], [0, 0, 0], [0, 0, 0]], scale: scale)
+    let blur = mark(.pixelate(r(10, 10, 60, 60)), 2, MarkStyle(color: .red, size: 12))
+    let hidden = marked(text, [blur], scale: scale)
+    let tinted = marked(text, [glowing(r(10, 20, 60, 30), .markerYellow), blur], scale: scale)
+    let tone = rgb(MarkColor.markerYellow.cgColor)
+    var unlike = 0
+    for y in (tinted.height - Int(50 * s))..<(tinted.height - Int(20 * s)) {
+        for x in Int(10 * s)..<Int(70 * s) {
+            let was = hidden[x, y].map { Int($0) }
+            if !near(tinted[x, y], (0..<3).map { (was[$0] * tone[$0] + 127) / 255 }) { unlike += 1 }
+        }
+    }
+    expect(unlike, 0, "\(scale)x the tint is of the pixelated blocks, not the original")
+    let covered = marked(text, [mark(.cover(r(20, 30, 20, 20)), 2, MarkStyle(color: .black, size: 1)),
+                                mark(.line(pt(20, 25), pt(60, 25)), 3, MarkStyle(color: .red, size: 4)),
+                                glowing(r(10, 20, 60, 40), .markerYellow)], scale: scale)
+    expect(covered[Int(30 * s), covered.height - Int(40 * s)], [22, 22, 22, 255], "\(scale)x cover above the highlight")
+    expect(near(covered[Int(50 * s), covered.height - Int(25 * s)], rgb(MarkColor.red.cgColor)), true,
+           "\(scale)x a line keeps its colour")
+
+    // The screen draws the marks in a layer above the image: the same pixels.
+    let image = page([30, 30, 30], [[255, 255, 255], [170, 170, 170]], scale: scale)
+    let marks = [glowing(r(10.3, 20.6, 80, 30), .markerBlue)]
+    func context() -> CGContext {
+        CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    }
+    let layer = context()
+    layer.scaleBy(x: s, y: s)
+    AnnotationRenderer.draw(marks, in: layer, area: r(0, 0, 200, 80), frozen: FrozenImage(image: image, scale: s))
+    let screen = context(), whole = r(0, 0, CGFloat(image.width), CGFloat(image.height))
+    screen.draw(image, in: whole)
+    screen.draw(layer.makeImage()!, in: whole)
+    expect(Raw(screen.makeImage()!).data, marked(image, marks, scale: scale).data, "\(scale)x screen equals export")
+}
+for (key, value) in lowest.sorted(by: { $0.key < $1.key }) { print("contrast under marker, lowest colour: \(key) \(String(format: "%.2f", value))") }
+print(String(format: "lowest black on light %.2f, white on dark %.2f", lowestBlack, lowestWhite))
+expect(lowestBlack >= 4.5 && lowestWhite >= 4.5, true, "text stays readable")
+
 expect(DrawingState(sizes: [.pixelate: 2]).style(for: .pixelate).size, 8, "stored size clamped")
 expect(DrawingState().style(for: .pixelate).size, 12, "default block")
 
@@ -1000,11 +1163,11 @@ for scale in [1, 2] {
     }
 
     // Gaps between windows: clear when transparent, white otherwise, even
-    // under a highlight's darkening.
+    // under a highlight.
     let lit = AnnotationRenderer.export(cropped: cropped, crop: crop, imageHeight: displayH, scale: s,
                                         marks: [mark(.highlight(r(60, 100, 30, 30)))], frozen: base)!
     let gapX = Int(150 * s) - Int(crop.minX), gapY = Int(40 * s) - Int(crop.minY)
-    expect(Raw(lit)[gapX, gapY][3], 0, "\(scale)x darkening leaves clear areas clear")
+    expect(Raw(lit)[gapX, gapY][3], 0, "\(scale)x a highlight leaves clear areas clear")
     let flat = Raw(Finishing.compose(lit, shape: cropped, scale: s, shadow: nil, transparent: false)!)
     expect(flat[gapX, gapY], [255, 255, 255, 255], "\(scale)x gap is white without transparency")
 }

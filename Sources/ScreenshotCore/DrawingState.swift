@@ -23,12 +23,16 @@ struct DrawingState {
     var color: MarkColor
     /// The solid cover keeps its own colour.
     var coverColor: MarkColor
+    /// And so does the highlight marker.
+    var markerColor: MarkColor
     var sizes: [MarkTool: CGFloat]
     private var nextID = 1
 
-    init(color: MarkColor = .red, coverColor: MarkColor = .black, sizes: [MarkTool: CGFloat] = [:]) {
+    init(color: MarkColor = .red, coverColor: MarkColor = .black, markerColor: MarkColor = .markerYellow,
+         sizes: [MarkTool: CGFloat] = [:]) {
         self.color = color
         self.coverColor = coverColor
+        self.markerColor = markerColor
         self.sizes = sizes
     }
 
@@ -45,14 +49,14 @@ struct DrawingState {
 
     func style(for tool: MarkTool) -> MarkStyle {
         let size = sizes[tool] ?? tool.defaultSize
-        return MarkStyle(color: tool == .cover ? coverColor : color,
+        return MarkStyle(color: tool == .cover ? coverColor : tool == .highlight ? markerColor : color,
                          size: min(max(size, tool.sizeRange.lowerBound), tool.sizeRange.upperBound))
     }
 
     /// What the style popover shows: the selected mark, else the active tool.
     var styleTarget: (tool: MarkTool, style: MarkStyle)? {
-        if let selected { return selected.tool.hasStyle ? (selected.tool, selected.style) : nil }
-        return tool == .select || !tool.hasStyle ? nil : (tool, style(for: tool))
+        if let selected { return (selected.tool, selected.style) }
+        return tool == .select ? nil : (tool, style(for: tool))
     }
 
     // MARK: Tools and selection
@@ -121,8 +125,14 @@ struct DrawingState {
     mutating func drag(to p: CGPoint, constrain: Bool, bounds: CGRect) {
         switch gesture {
         case .drawing(var mark, let start):
-            let end = AnnotationGeometry.drawingEnd(from: start, to: p, tool: mark.tool,
+            var end = AnnotationGeometry.drawingEnd(from: start, to: p, tool: mark.tool,
                                                     constrain: constrain, bounds: bounds)
+            // Shift keeps the height of the highlight before, for even lines.
+            if constrain, mark.tool == .highlight,
+               let last = marks.last(where: { $0.tool == .highlight }) {
+                let height = AnnotationGeometry.frame(last).height
+                end.y = min(max(start.y + (p.y < start.y ? -height : height), bounds.minY), bounds.maxY)
+            }
             switch mark.shape {
             case .rectangle: mark.shape = .rectangle(AnnotationGeometry.box(start, end))
             case .ellipse: mark.shape = .ellipse(AnnotationGeometry.box(start, end))
@@ -194,7 +204,11 @@ struct DrawingState {
     // MARK: Commands
 
     mutating func setColor(_ new: MarkColor) {
-        if (selected?.tool ?? tool) == .cover { coverColor = new } else { color = new }
+        switch selected?.tool ?? tool {
+        case .cover: coverColor = new
+        case .highlight: markerColor = new
+        default: color = new
+        }
         guard var mark = selected else { return }
         mark.style.color = new
         document.apply { marks in

@@ -31,13 +31,19 @@ enum MarkTool: String, CaseIterable {
         }
     }
 
-    var hasStyle: Bool { self != .highlight }
-    var hasColor: Bool { self != .highlight && self != .pixelate }
+    var hasColor: Bool { self != .pixelate }
     var hasSize: Bool { self != .highlight && self != .cover }
 }
 
 enum MarkColor: String, CaseIterable {
     case red, blue, green, gold, pink, black, grey, white
+    /// The highlight marker's light tones.
+    case markerYellow, markerGreen, markerBlue, markerPink, markerOrange, markerPurple
+
+    /// What the pens, shapes, text and cover offer.
+    static let pens: [MarkColor] = [.red, .blue, .green, .gold, .pink, .black, .grey, .white]
+    static let markers: [MarkColor] = [.markerYellow, .markerGreen, .markerBlue,
+                                       .markerPink, .markerOrange, .markerPurple]
 
     private var hex: UInt32 {
         switch self {
@@ -49,10 +55,31 @@ enum MarkColor: String, CaseIterable {
         case .black: return 0x161616
         case .grey: return 0x6E6E73
         case .white: return 0xFFFFFF
+        case .markerYellow: return 0xFFF066
+        case .markerGreen: return 0xB8F27C
+        case .markerBlue: return 0xA8DCFF
+        case .markerPink: return 0xFFB8DC
+        case .markerOrange: return 0xFFCB85
+        case .markerPurple: return 0xDCC2FF
         }
     }
 
-    var cgColor: CGColor {
+    var cgColor: CGColor { Self.color(hex) }
+
+    /// A marker's tone over dark content: deep enough for white text on it.
+    var darkTone: CGColor {
+        switch self {
+        case .markerYellow: return Self.color(0x5C5200)
+        case .markerGreen: return Self.color(0x24580E)
+        case .markerBlue: return Self.color(0x0B4A78)
+        case .markerPink: return Self.color(0x7C1F52)
+        case .markerOrange: return Self.color(0x73390A)
+        case .markerPurple: return Self.color(0x4B2C85)
+        default: return cgColor
+        }
+    }
+
+    private static func color(_ hex: UInt32) -> CGColor {
         CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [
             CGFloat((hex >> 16) & 0xFF) / 255, CGFloat((hex >> 8) & 0xFF) / 255,
             CGFloat(hex & 0xFF) / 255, 1

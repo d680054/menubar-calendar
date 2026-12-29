@@ -252,6 +252,7 @@ final class ScreenshotController: ObservableObject {
                                      lastRegion: ScreenshotSettings.shared.lastRegion,
                                      drawing: DrawingState(color: ScreenshotSettings.shared.markColor,
                                                            coverColor: ScreenshotSettings.shared.coverColor,
+                                                           markerColor: ScreenshotSettings.shared.markerColor,
                                                            sizes: ScreenshotSettings.shared.markSizes))
         session.options = ScreenshotSettings.shared.finishOptions
         session.onHaptic = { if ScreenshotSettings.shared.haptics { Feedback.tap() } }

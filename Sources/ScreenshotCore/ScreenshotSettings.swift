@@ -74,6 +74,14 @@ final class ScreenshotSettings {
         set { defaults.set(newValue.rawValue, forKey: "screenshot.coverColor") }
     }
 
+    var markerColor: MarkColor {
+        get {
+            defaults.string(forKey: "screenshot.markerColor").flatMap(MarkColor.init)
+                .flatMap { MarkColor.markers.contains($0) ? $0 : nil } ?? .markerYellow
+        }
+        set { defaults.set(newValue.rawValue, forKey: "screenshot.markerColor") }
+    }
+
     /// Each tool remembers its own size.
     var markSizes: [MarkTool: CGFloat] {
         get {

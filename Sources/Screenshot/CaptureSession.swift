@@ -800,6 +800,7 @@ final class CaptureSession {
         observers = []
         ScreenshotSettings.shared.markColor = drawing.color
         ScreenshotSettings.shared.coverColor = drawing.coverColor
+        ScreenshotSettings.shared.markerColor = drawing.markerColor
         ScreenshotSettings.shared.markSizes = drawing.sizes
         editing = nil
         views.forEach {

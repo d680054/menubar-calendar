@@ -46,9 +46,11 @@ final class AnnotationView: PassiveView {
         for mark in new where !marks.contains(mark) {
             dirty = dirty.union(AnnotationGeometry.paintedBounds(mark))
         }
-        // Darkening covers the whole selection.
-        if marks.filter({ $0.tool == .highlight }) != new.filter({ $0.tool == .highlight }) {
-            dirty = dirty.union(newClip)
+        // A highlight is made from the pixelated areas under and around it.
+        if marks.filter({ $0.tool == .pixelate }) != new.filter({ $0.tool == .pixelate }) {
+            for mark in new where mark.tool == .highlight {
+                dirty = dirty.union(AnnotationGeometry.paintedBounds(mark))
+            }
         }
         // Removing a marker renumbers the ones after it.
         let before = AnnotationGeometry.numbers(marks), after = AnnotationGeometry.numbers(new)

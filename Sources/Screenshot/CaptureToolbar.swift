@@ -64,7 +64,7 @@ final class CaptureToolbar: NSView {
             (.arrow, "arrow.up.right"), (.pencil, "pencil"), (.pixelate, "squareshape.split.3x3"),
             (.cover, "rectangle.fill"),
             // Drawn as a word: see `textIcon`.
-            (.text, ""), (.number, "1.circle"), (.highlight, "rectangle.inset.filled")
+            (.text, ""), (.number, "1.circle"), (.highlight, "highlighter")
         ]
         for item in items {
             tools.append((item.0, add(.tool(item.0), item.1, #selector(toolPressed(_:)))))

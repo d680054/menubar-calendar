@@ -1,6 +1,6 @@
 //
 //  StylePopover.swift
-//  Size slider and, where the tool has one, the eight colours.
+//  Size slider and, where the tool has them, its colours.
 //
 
 import AppKit
@@ -27,7 +27,7 @@ private final class Swatch: NSButton {
         let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 3, dy: 3))
         (NSColor(cgColor: color.cgColor) ?? .red).setFill()
         circle.fill()
-        if color == .white {
+        if color == .white || MarkColor.markers.contains(color) {
             NSColor.lightGray.setStroke()
             circle.stroke()
         }
@@ -69,9 +69,8 @@ final class StylePopover: NSView {
         value.textColor = .darkGray
         addSubview(value)
 
-        for (index, color) in MarkColor.allCases.enumerated() {
-            let swatch = Swatch(frame: CGRect(x: 140 + (index % 4) * 26, y: index < 4 ? 27 : 3,
-                                              width: 22, height: 22))
+        for color in MarkColor.allCases {
+            let swatch = Swatch(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
             swatch.color = color
             swatch.title = ""
             swatch.isBordered = false
@@ -87,12 +86,18 @@ final class StylePopover: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(tool: MarkTool, style: MarkStyle) {
-        setFrameSize(CGSize(width: !tool.hasColor ? 140 : tool.hasSize ? 250 : 120, height: 52))
+        // Two rows: the eight pens, or the six markers.
+        let colors = !tool.hasColor ? [] : tool == .highlight ? MarkColor.markers : MarkColor.pens
+        let columns = (colors.count + 1) / 2
         // Without a size the colours stand alone.
         let left = tool.hasSize ? 140 : 10
-        for (index, swatch) in swatches.enumerated() {
-            swatch.isHidden = !tool.hasColor
-            swatch.frame.origin.x = CGFloat(left + (index % 4) * 26)
+        setFrameSize(CGSize(width: !tool.hasColor ? 140 : CGFloat(left + columns * 26 + 6), height: 52))
+        for swatch in swatches {
+            let index = colors.firstIndex(of: swatch.color)
+            swatch.isHidden = index == nil
+            if let index {
+                swatch.setFrameOrigin(CGPoint(x: left + (index % columns) * 26, y: index < columns ? 27 : 3))
+            }
         }
         slider.isHidden = !tool.hasSize
         value.isHidden = !tool.hasSize

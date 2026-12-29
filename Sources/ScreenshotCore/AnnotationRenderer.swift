@@ -39,16 +39,15 @@ enum AnnotationRenderer {
         }
     }
 
-    /// Draws in a fixed order: pixelated areas of the frozen image, highlight
-    /// darkening over `area`, then the other marks. `dirty` skips marks that
-    /// cannot touch it. False if a pixelated area could not be made from
-    /// `frozen`; it is filled black so nothing shows through. `onImage` says
-    /// the image is in this same layer, so darkening keeps its transparency.
-    /// `base` is drawn first, in a layer of its own, for window images.
+    /// Draws in a fixed order: pixelated areas of the frozen image, highlights
+    /// in the order they were made, then the other marks. `dirty` skips marks
+    /// that cannot touch it. False if a pixelated area or a highlight could not
+    /// be made from `frozen`; a pixelated area is then filled black so nothing
+    /// shows through. `base` is drawn first, in a layer of its own, for window
+    /// images.
     @discardableResult
     static func draw(_ marks: [Annotation], in context: CGContext, area: CGRect,
-                     frozen: FrozenImage?, dirty: CGRect? = nil,
-                     onImage: Bool = false, base: Bool = false) -> Bool {
+                     frozen: FrozenImage?, dirty: CGRect? = nil, base: Bool = false) -> Bool {
         // Numbers count every marker, including ones that are not redrawn.
         let numbers = AnnotationGeometry.numbers(marks)
         let shown = marks.filter { mark in
@@ -69,7 +68,11 @@ enum AnnotationRenderer {
             guard case .pixelate(let rect) = mark.shape else { continue }
             if !pixelate(rect, size: mark.style.size, frozen: frozen, in: context) { complete = false }
         }
-        darken(area, except: marks, frozen: frozen, atop: base || onImage, in: context)
+        for mark in shown {
+            guard case .highlight(let rect) = mark.shape, !AnnotationGeometry.isDegenerate(mark) else { continue }
+            // The pixelated areas are part of what it tints.
+            if !highlight(rect, color: mark.style.color, over: marks, frozen: frozen, in: context) { complete = false }
+        }
         if base, frozen != nil { context.endTransparencyLayer() }
         for mark in shown where AnnotationGeometry.layer(mark) == 2 {
             draw(mark, number: numbers[mark.id], in: context)
@@ -103,31 +106,84 @@ enum AnnotationRenderer {
         return true
     }
 
-    /// One layer of 50% black over `area`, outside the union of the highlights.
-    private static func darken(_ area: CGRect, except marks: [Annotation], frozen: FrozenImage?,
-                               atop: Bool, in context: CGContext) {
-        let holes = marks.compactMap { mark -> CGRect? in
-            guard case .highlight(let rect) = mark.shape,
-                  !AnnotationGeometry.isDegenerate(mark) else { return nil }
-            guard let frozen else { return rect }
-            let pixels = frozen.pixelRect(rect)
-            return pixels.isNull ? nil : frozen.pointRect(pixels)
+    /// The smallest area, in points each way, that says whether a highlight is
+    /// on light or dark content; a thin strip is judged with its surroundings.
+    static let highlightSample: CGFloat = 24
+    /// Content with a median brightness under this is dark.
+    static let darkContent = 0.45
+
+    /// Tints one rectangle of the image like a marker pen. The patch is made
+    /// from the image and its pixelated areas and replaces what is there, so
+    /// the screen and the export match, overlaps never build up (the later
+    /// highlight wins) and clear pixels stay clear. On light content the colour
+    /// is multiplied in (white takes the colour, black stays). On dark content
+    /// that would be invisible, so each channel is raised to a deep tone.
+    private static func highlight(_ rect: CGRect, color: MarkColor, over marks: [Annotation],
+                                  frozen: FrozenImage?, in context: CGContext) -> Bool {
+        guard let frozen else { return false }
+        let pixels = frozen.pixelRect(rect)
+        guard !pixels.isNull else { return true }
+        let tinted = frozen.pointRect(pixels)
+        let sample = frozen.pixelRect(tinted.insetBy(
+            dx: min(0, (tinted.width - highlightSample) / 2), dy: min(0, (tinted.height - highlightSample) / 2)))
+        let area = frozen.pointRect(sample)
+        guard let part = frozen.image.cropping(to: sample),
+              let patch = CGContext(data: nil, width: Int(sample.width), height: Int(sample.height),
+                                    bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: FrozenImage.colorSpace(of: frozen.image),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        patch.scaleBy(x: frozen.scale, y: frozen.scale)
+        patch.translateBy(x: -area.minX, y: -area.minY)
+        patch.interpolationQuality = .none
+        patch.setShouldAntialias(false)
+        patch.draw(part, in: area)
+        for mark in marks {
+            guard case .pixelate(let hidden) = mark.shape, hidden.intersects(area) else { continue }
+            if !pixelate(hidden, size: mark.style.size, frozen: frozen, in: patch) { return false }
         }
-        guard !holes.isEmpty else { return }
+        guard let under = patch.makeImage() else { return false }
+        let dark = medianBrightness(patch).map { $0 < darkContent } ?? false
+        patch.clip(to: tinted)
+        patch.setBlendMode(dark ? .lighten : .multiply)
+        patch.setFillColor(dark ? color.darkTone : color.cgColor)
+        patch.fill(tinted)
+        // The fill also painted clear pixels: give every pixel its alpha back.
+        patch.setBlendMode(.destinationIn)
+        patch.draw(under, in: area)
+        guard let result = patch.makeImage()?.cropping(to: pixels.offsetBy(dx: -sample.minX, dy: -sample.minY))
+        else { return false }
         context.saveGState()
-        defer { context.restoreGState() }
         context.setShouldAntialias(false)
-        context.clip(to: area)
-        // Each even-odd clip removes one hole, so together they remove the union.
-        for hole in holes {
-            context.addRect(area)
-            context.addRect(hole)
-            context.clip(using: .evenOdd)
+        context.interpolationQuality = .none
+        context.setBlendMode(.copy)
+        context.draw(result, in: tinted)
+        context.restoreGState()
+        return true
+    }
+
+    /// Median brightness, 0 to 1, of a premultiplied RGBA bitmap's visible
+    /// pixels, from an even sample of them.
+    private static func medianBrightness(_ bitmap: CGContext) -> Double? {
+        guard let data = bitmap.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let width = bitmap.width, height = bitmap.height
+        let step = max(1, Int((Double(width * height) / 20_000).squareRoot()))
+        var counts = [Int](repeating: 0, count: 256), total = 0
+        for y in stride(from: step / 2, to: height, by: step) {
+            for x in stride(from: step / 2, to: width, by: step) {
+                let pixel = data + y * bitmap.bytesPerRow + x * 4
+                let alpha = Double(pixel[3])
+                guard alpha > 127 else { continue }
+                let luma = 0.2126 * Double(pixel[0]) + 0.7152 * Double(pixel[1]) + 0.0722 * Double(pixel[2])
+                counts[min(255, Int(luma * 255 / alpha))] += 1
+                total += 1
+            }
         }
-        // Transparent parts of a window capture stay transparent.
-        if atop { context.setBlendMode(.sourceAtop) }
-        context.setFillColor(CGColor(gray: 0, alpha: 0.5))
-        context.fill(area)
+        var seen = 0
+        for (value, count) in counts.enumerated() {
+            seen += count
+            if total > 0, seen * 2 >= total { return Double(value) / 255 }
+        }
+        return nil
     }
 
     /// Black or white, whichever contrasts more with the fill.
@@ -247,7 +303,7 @@ enum AnnotationRenderer {
         let area = CGRect(x: crop.minX / scale, y: (CGFloat(imageHeight) - crop.maxY) / scale,
                           width: crop.width / scale, height: crop.height / scale)
         // Never hand out an image with a pixelated area missing.
-        guard draw(marks, in: context, area: area, frozen: frozen, onImage: true) else { return nil }
+        guard draw(marks, in: context, area: area, frozen: frozen) else { return nil }
         return context.makeImage()
     }
 }
