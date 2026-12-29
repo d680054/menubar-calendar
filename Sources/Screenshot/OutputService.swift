@@ -134,6 +134,16 @@ final class OutputService {
         return try writeForPreview(data, format: format, in: folder)
     }
 
+    /// A share menu for what Save would write, kept like the files Preview
+    /// gets: not in the save folder and not on the clipboard.
+    func shareSheet(_ shot: Screenshot, in folder: URL = PreviewFiles.folder) throws -> ShareSheet {
+        ShareSheet(file: try writeForPreview(shot, in: folder))
+    }
+
+    func shareSheet(_ data: Data, format: ImageFormat, in folder: URL = PreviewFiles.folder) throws -> ShareSheet {
+        ShareSheet(file: try writeForPreview(data, format: format, in: folder))
+    }
+
     private func writeForPreview(_ data: Data, format: ImageFormat, in folder: URL) throws -> URL {
         let name = FileNameRule.baseName(for: Date())
         return try PreviewFiles.write(data, baseName: name, ext: format.rawValue, in: folder)

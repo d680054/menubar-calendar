@@ -28,12 +28,15 @@ final class CaptureSession {
         /// Like `recognize`, with the text then translated.
         case translate(Screenshot)
         case preview(Screenshot)
+        /// A sharing service was chosen and goes on by itself.
+        case share(Screenshot)
+        case shareFailed(Screenshot, Error)
         /// The overlay is gone; scroll capture this part of the screen.
         case scroll(ScrollArea)
         case failed(Error)
     }
 
-    private enum Action { case copy, save, pin, recognize, translate, preview }
+    private enum Action { case copy, save, pin, recognize, translate, preview, share }
 
     struct TextEdit {
         var id: Int?
@@ -57,6 +60,8 @@ final class CaptureSession {
     }
 
     var onFinish: ((Outcome) -> Void)?
+    /// Writes the picture to be shared and prepares its menu.
+    var makeShare: ((Screenshot) throws -> ShareSheet)?
     /// A tap on the trackpad (edges and newly highlighted windows).
     var onHaptic: (() -> Void)?
     /// Captures windows alone; the callback gets nil on failure.
@@ -96,6 +101,12 @@ final class CaptureSession {
     private(set) var views: [SelectionView] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var finished = false
+    /// Set while the share menu is open, and until the capture ends if a
+    /// service was chosen. The capture takes no input meanwhile.
+    private(set) var sharing: ShareSheet?
+    /// Input from before the menu closed belongs to the menu.
+    private var shareClosed: TimeInterval = 0
+    private var ignoringPress = false
     private(set) var windowSelection: WindowSelection?
     private var windowGeneration = 0
     /// Copy or Save pressed while the windows were still being captured.
@@ -123,6 +134,7 @@ final class CaptureSession {
 
     func present() {
         overlays = zip(displays, views).map { OverlayWindow(frame: $0.frame, view: $1) }
+        overlays.forEach { $0.swallows = { [weak self] in self?.swallows($0) ?? false } }
         observeInterruptions()
         overlays.forEach { $0.orderFrontRegardless() }
         let mouse = pointerLocation()
@@ -164,6 +176,30 @@ final class CaptureSession {
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { return true }
         return app.bundleURL?.path.contains("/Input Methods/") == true
             || app.bundleIdentifier?.lowercased().contains("inputmethod") == true
+    }
+
+    /// Whether an overlay should drop this event: while the share menu is open,
+    /// and the click or key that closed it.
+    func swallows(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            ignoringPress = sharing != nil || event.timestamp <= shareClosed
+            sharing?.close()
+            return ignoringPress
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+             .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            return sharing != nil || ignoringPress
+        case .keyDown:
+            if let sharing {
+                if event.keyCode == 53 { sharing.close() }
+                return true
+            }
+            return event.timestamp <= shareClosed
+        case .mouseMoved, .mouseEntered, .mouseExited, .cursorUpdate, .scrollWheel, .flagsChanged:
+            return sharing != nil
+        default:
+            return false
+        }
     }
 
     func focus(display: Int) {
@@ -666,6 +702,42 @@ final class CaptureSession {
     func recognizeText(option: Bool = false) { complete(.recognize, option: option) }
     func translate(option: Bool = false) { complete(.translate, option: option) }
     func openInPreview(option: Bool = false) { complete(.preview, option: option) }
+    func share(option: Bool = false) { complete(.share, option: option) }
+
+    private func openShare(_ shot: Screenshot) {
+        let view = views[state.display]
+        guard let button = view.shareButton, let makeShare else { return }
+        let sheet: ShareSheet
+        do { sheet = try makeShare(shot) }
+        catch { return finish(.shareFailed(shot, error)) }
+        sheet.onChoice = { [weak self] chosen in
+            guard let self else { return }
+            guard chosen else { return self.shareMenuClosed() }
+            // After the menu has started the service from its button. The
+            // overlay then goes, so it cannot hide the service's window.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.finish(.share(shot)) } }
+        }
+        sharing = sheet
+        views.forEach { $0.dismissHint() }
+        // The menu opens at the menu level, far below the overlays.
+        setOverlayLevel(NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1))
+        NSCursor.arrow.set()
+        sheet.show(at: button)
+    }
+
+    private func shareMenuClosed() {
+        sharing = nil
+        shareClosed = ProcessInfo.processInfo.systemUptime
+        setOverlayLevel(.screenSaver)
+        if overlays.indices.contains(state.display) {
+            overlays[state.display].makeKey()
+            if editing == nil { overlays[state.display].makeFirstResponder(views[state.display]) }
+        }
+    }
+
+    private func setOverlayLevel(_ level: NSWindow.Level) {
+        overlays.forEach { $0.level = level }
+    }
 
     /// Hands the selected area over to a scrolling capture.
     func startScrolling() {
@@ -711,7 +783,7 @@ final class CaptureSession {
 
     private func complete(_ action: Action, option: Bool) {
         finishEditing()
-        guard let rect = state.rect, !state.isDragging, drawing.gesture == nil else { return }
+        guard sharing == nil, let rect = state.rect, !state.isDragging, drawing.gesture == nil else { return }
         // Never a mix: the windows' image arrives, or is given up, first.
         if windowSelection?.pending == true {
             waiting = (action, option)
@@ -788,12 +860,17 @@ final class CaptureSession {
         case .recognize: finish(.recognize(shot))
         case .translate: finish(.translate(shot))
         case .preview: finish(.preview(shot))
+        case .share: openShare(shot)
         }
     }
 
     private func finish(_ outcome: Outcome) {
         guard !finished else { return }
         finished = true
+        // A menu still open (something interrupted the capture) goes too.
+        sharing?.onChoice = nil
+        sharing?.close()
+        sharing = nil
         windowGeneration += 1
         waiting = nil
         observers.forEach { $0.0.removeObserver($0.1) }

@@ -1870,6 +1870,16 @@ final class FakeResult: ResultEffects {
         done(openError)
     }
     func recognizeText() { log.append("text") }
+    var picks = true
+    var result: ShareResult? = .shared
+    var finishShare: (@MainActor (ShareResult) -> Void)?
+    func share(_ data: Data, format: ImageFormat, chose: @escaping @MainActor (Bool) -> Void,
+               done: @escaping @MainActor (ShareResult) -> Void) {
+        log.append("share \(format.rawValue)")
+        chose(picks)
+        finishShare = done
+        if picks, let result { done(result) }
+    }
     func confirmDiscard() -> Bool { log.append("ask"); during?(); return discard }
     func delivered(file: URL?) { log.append(file == nil ? "done copy" : "done save") }
     func signal() { log.append("signal") }
@@ -1907,6 +1917,29 @@ MainActor.assumeIsolated {
     expect(fake.log, ["encode jpg", "open jpg", "signal", "remember"], "Preview: format setting, stays, no notification")
     flow.requestClose()
     expect(fake.log.suffix(1), ["close+focus"], "no question after Preview")
+
+    (flow, fake) = panel { $0.picks = false }
+    flow.press(.share)
+    expect(fake.log, ["encode jpg", "share jpg", "focus"], "share menu cancelled: stays, takes focus")
+    expect([flow.closed, flow.busy, flow.delivered], [false, false, false], "and is not delivered")
+    flow.requestClose()
+    expect(fake.log.suffix(2), ["ask", "close+focus"], "so closing still asks")
+
+    (flow, fake) = panel()
+    flow.press(.share)
+    expect(fake.log, ["encode jpg", "share jpg", "signal", "remember"], "shared: stays, no notification")
+    expect([flow.closed, flow.busy, flow.delivered], [false, false, true], "delivered")
+    flow.requestClose()
+    expect(fake.log.suffix(1), ["close+focus"], "no question after sharing")
+
+    (flow, fake) = panel { $0.result = nil }
+    flow.press(.share)
+    expect([flow.busy, flow.delivered], [false, false], "usable while the service is still working")
+    fake.finishShare?(.cancelled)
+    expect(flow.delivered, false, "a service that was cancelled delivers nothing")
+    fake.finishShare?(.failed("no"))
+    expect(flow.message, .shareFailed("no"), "failure is said, Save is there")
+    expect([flow.closed, flow.delivered], [false, false], "stays, not delivered")
 
     (flow, fake) = panel { $0.openError = CocoaError(.fileNoSuchFile) }
     flow.press(.preview)

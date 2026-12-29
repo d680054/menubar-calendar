@@ -7,7 +7,7 @@
 import Foundation
 
 enum ResultButton: CaseIterable {
-    case copy, save, preview, text, discard
+    case copy, save, share, preview, text, discard
 }
 
 enum ResultKey: Equatable {
@@ -32,6 +32,14 @@ enum ResultKey: Equatable {
 
 enum ResultWork: Equatable {
     case copying, saving, opening
+    /// The share menu is open.
+    case sharing
+}
+
+/// How a chosen sharing service ended.
+enum ShareResult: Equatable {
+    case shared, cancelled
+    case failed(String)
 }
 
 enum ResultMessage: Equatable {
@@ -39,6 +47,7 @@ enum ResultMessage: Equatable {
     /// This format failed; Save now offers the other one.
     case encodeFailed(ImageFormat)
     case previewFailed(String)
+    case shareFailed(String)
 }
 
 /// Everything the flow does outside itself.
@@ -53,6 +62,10 @@ protocol ResultEffects: AnyObject {
     func save(_ data: Data, format: ImageFormat, done: @escaping @MainActor (URL?) -> Void)
     func openInPreview(_ data: Data, format: ImageFormat, done: @escaping @MainActor (Error?) -> Void)
     func recognizeText()
+    /// Opens the share menu. `chose` says whether a service was picked from it;
+    /// `done` how that service ended, possibly much later.
+    func share(_ data: Data, format: ImageFormat, chose: @escaping @MainActor (Bool) -> Void,
+               done: @escaping @MainActor (ShareResult) -> Void)
     /// True to throw the capture away.
     func confirmDiscard() -> Bool
     /// The clipboard (nil) or a file has the image.
@@ -77,7 +90,7 @@ final class ResultFlow {
     private let copyLimit: Int
     private(set) var work: ResultWork?
     private(set) var message: ResultMessage?
-    /// Copied, saved or opened: closing no longer asks.
+    /// Copied, saved, shared or opened: closing no longer asks.
     private(set) var delivered = false
     private(set) var closed = false
     private var asking = false
@@ -99,6 +112,7 @@ final class ResultFlow {
         switch button {
         case .copy: copy()
         case .save: save()
+        case .share: share()
         case .preview: preview()
         case .text:
             message = nil
@@ -189,6 +203,30 @@ final class ResultFlow {
                     self.effects?.takeFocus()
                 }
             }
+        }
+    }
+
+    private func share() {
+        let format = saveFormat
+        start(.sharing, format: format) { [weak self] data in
+            self?.effects?.share(data, format: format, chose: { chosen in
+                guard let self, !self.closed else { return }
+                self.stop(nil)
+                if !chosen { self.effects?.takeFocus() }
+            }, done: { result in
+                guard let self, !self.closed else { return }
+                switch result {
+                case .shared:
+                    self.delivered = true
+                    self.effects?.signal()
+                    self.effects?.remember()
+                case .failed(let detail):
+                    self.message = .shareFailed(detail)
+                case .cancelled:
+                    break
+                }
+                self.effects?.refresh()
+            })
         }
     }
 

@@ -19,6 +19,7 @@ final class CaptureToolbar: NSView {
     var onTranslate: (() -> Void)?
     var onPreview: (() -> Void)?
     var onScroll: (() -> Void)?
+    var onShare: (() -> Void)?
     private var scroll: NSButton!
 
     private static let step: CGFloat = 34
@@ -78,6 +79,7 @@ final class CaptureToolbar: NSView {
         _ = add(.translate, "globe", #selector(translatePressed))
         _ = add(.preview, "macwindow", #selector(previewPressed))
         scroll = add(.scroll, "arrow.up.and.down.square", #selector(scrollPressed))
+        _ = add(.share, "square.and.arrow.up", #selector(sharePressed))
         _ = add(.save, "square.and.arrow.down", #selector(savePressed))
         _ = add(.copy, "doc.on.doc", #selector(copyPressed))
         setFrameSize(CGSize(width: x + 10, height: 40))
@@ -88,8 +90,12 @@ final class CaptureToolbar: NSView {
         buttons.first { $0.1.frame.contains(point) }.map { ($0.0, $0.1.frame, $0.1.isEnabled) }
     }
 
+    func view(of command: CaptureCommand) -> NSButton? {
+        buttons.first { $0.0 == command }?.1
+    }
+
     func frame(of command: CaptureCommand) -> CGRect? {
-        buttons.first { $0.0 == command }?.1.frame
+        view(of: command)?.frame
     }
 
     /// The word "Text" as a template image, so it tints like the symbols. The
@@ -141,6 +147,7 @@ final class CaptureToolbar: NSView {
     @objc private func translatePressed() { onTranslate?() }
     @objc private func previewPressed() { onPreview?() }
     @objc private func scrollPressed() { onScroll?() }
+    @objc private func sharePressed() { onShare?() }
 }
 
 /// The round button by the selection's top right corner.

@@ -9,6 +9,13 @@ import AppKit
 /// Keys reach it only while it has focus. It does not activate the app.
 final class ResultWindow: NSPanel {
     var onKey: ((ResultKey) -> Void)?
+    /// True if the click only put the share menu away.
+    var swallowsClick: (() -> Bool)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, swallowsClick?() == true { return }
+        super.sendEvent(event)
+    }
 
     override var canBecomeKey: Bool { true }
 
@@ -96,6 +103,7 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
     private let spinner = NSProgressIndicator()
     private let scroll = NSScrollView(frame: CGRect(x: 12, y: 70, width: 316, height: 360))
     private var buttons: [(ResultButton, NSButton)] = []
+    private(set) var sharing: ShareSheet?
 
     init(shot: Screenshot, screenFrame: CGRect, note: String?, output: OutputService) {
         self.shot = shot
@@ -120,7 +128,19 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
-        window.onKey = { [weak self] key in self?.flow.press(key) }
+        window.swallowsClick = { [weak self] in
+            guard let sharing = self?.sharing else { return false }
+            sharing.close()
+            return true
+        }
+        window.onKey = { [weak self] key in
+            // Esc puts the share menu away, not the panel.
+            if let sharing = self?.sharing {
+                if key == .close { sharing.close() }
+                return
+            }
+            self?.flow.press(key)
+        }
         let content = window.contentView!
 
         messageLabel.frame = CGRect(x: 12, y: 456, width: 316, height: 46)
@@ -142,6 +162,7 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
         let kinds: [(ResultButton, String, String, String)] = [
             (.copy, "doc.on.doc", "复制", "⌘C"),
             (.save, "square.and.arrow.down", "保存", "⌘S"),
+            (.share, "square.and.arrow.up", "分享", ""),
             (.preview, "macwindow", "预览", "P"),
             (.text, "text.viewfinder", "识别文字", "O"),
             (.discard, "trash", "丢弃", "")
@@ -157,7 +178,7 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
             button.action = #selector(pressed(_:))
             button.tag = i
             button.toolTip = key.isEmpty ? nil : key
-            button.frame = CGRect(x: 12 + CGFloat(i) * 64, y: 12, width: 60, height: 48)
+            button.frame = CGRect(x: 12 + CGFloat(i) * 53.2, y: 12, width: 50, height: 48)
             content.addSubview(button)
             buttons.append((kind, button))
         }
@@ -255,6 +276,23 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
         }
     }
 
+    func share(_ data: Data, format: ImageFormat, chose: @escaping @MainActor (Bool) -> Void,
+               done: @escaping @MainActor (ShareResult) -> Void) {
+        do {
+            let sheet = try output.shareSheet(data, format: format)
+            sheet.onChoice = { [weak self] chosen in
+                self?.sharing = nil
+                chose(chosen)
+            }
+            sheet.onResult = { result in done(result) }
+            sharing = sheet
+            sheet.show(at: buttons.first { $0.0 == .share }!.1)
+        } catch {
+            chose(false)
+            done(.failed(error.localizedDescription))
+        }
+    }
+
     func confirmDiscard() -> Bool {
         asking = true
         defer { asking = false }
@@ -271,6 +309,7 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
     func remember() { onRemember?() }
 
     func close(restoreFocus: Bool) {
+        sharing?.close()
         window.orderOut(nil)
         if restoreFocus { previous?.activate() }
         onClose?()
@@ -289,6 +328,9 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
         switch (flow.work, flow.message) {
         case (.copying, _): status = screenshotText("正在复制…", "Copying…")
         case (.saving, _): status = screenshotText("正在保存…", "Saving…")
+        case (.sharing, _): status = nil
+        case (nil, .shareFailed(let detail)):
+            status = screenshotText("分享失败，请用「保存」。", "Could not share. Use Save instead. ") + detail
         case (.opening, _): status = screenshotText("正在打开预览…", "Opening in Preview…")
         case (nil, .copyTooLarge):
             status = screenshotText("图片太大，无法复制。请用「保存」。", "Too large to copy. Use Save instead.")
@@ -313,6 +355,7 @@ final class ScrollResultPanel: NSObject, NSWindowDelegate, ResultEffects {
                 let other = flow.saveFormat != ScreenshotSettings.shared.format
                 button.title = other ? screenshotText("存 ", "As ") + flow.saveFormat.rawValue.uppercased()
                     : screenshotText("保存", "Save")
+            case .share: button.title = screenshotText("分享", "Share")
             case .preview: button.title = screenshotText("预览", "Preview")
             case .text: button.title = screenshotText("识别文字", "Text")
             case .discard: button.title = screenshotText("丢弃", "Discard")

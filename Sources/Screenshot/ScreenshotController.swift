@@ -262,6 +262,12 @@ final class ScreenshotController: ObservableObject {
             }
         }
         session.onFinish = { [weak self] outcome in self?.finished(outcome) }
+        session.makeShare = { [weak self] shot in
+            guard let self else { throw CocoaError(.userCancelled) }
+            let sheet = try self.output.shareSheet(shot)
+            sheet.onResult = { [weak self] result in self?.shareEnded(shot, result) }
+            return sheet
+        }
         self.session = session
         session.present()
         onCaptured?()
@@ -316,6 +322,12 @@ final class ScreenshotController: ObservableObject {
                 }
                 self.busy = false
             }
+        case .share(let shot):
+            remember(shot)
+            busy = false
+        case .shareFailed(let shot, let error):
+            offerSave(shot, after: error.localizedDescription)
+            busy = false
         case .scroll(let area):
             if #available(macOS 14.0, *), result?.flow.replace() ?? true {
                 startScroll(area)
@@ -325,6 +337,21 @@ final class ScreenshotController: ObservableObject {
             }
         case .failed(let error):
             fail(error)
+        }
+    }
+
+    /// The overlay is long gone by now.
+    private func shareEnded(_ shot: Screenshot, _ result: ShareResult) {
+        switch result {
+        case .shared: signalDone()
+        case .failed(let detail): offerSave(shot, after: detail)
+        case .cancelled: break
+        }
+    }
+
+    private func offerSave(_ shot: Screenshot, after detail: String) {
+        if OutputService.offerSave(screenshotText("分享失败", "Could not share"), detail: detail) {
+            saveAgain(shot)
         }
     }
 

@@ -489,6 +489,194 @@ func runWaiting() {
     if case .cancelled = outcome() { expect(true, true, "right-click") } else { expect(true, false, "right-click") }
 }
 
-MainActor.assumeIsolated { run(); runTimed(); runWaiting() }
+// MARK: Sharing (a fake menu and a fake service: nothing is ever sent)
+
+@MainActor
+final class FakePicker: SharePicker {
+    var delegate: NSSharingServicePickerDelegate?
+    let file: URL
+    weak var anchor: NSView?
+    var closed = 0
+    init(file: URL) { self.file = file }
+    func show(relativeTo rect: NSRect, of view: NSView, preferredEdge: NSRectEdge) { anchor = view }
+    func close() { closed += 1 }
+}
+
+@MainActor
+func runShare() {
+    var pickers: [FakePicker] = []
+    ShareSheet.makePicker = { let picker = FakePicker(file: $0); pickers.append(picker); return picker }
+    let real = NSSharingServicePicker(items: [])
+    let service = NSSharingService(title: "Fake", image: NSImage(), alternateImage: nil) {}
+    let settings = ScreenshotSettings.shared
+    let saves = folder.appendingPathComponent("chosen"), shares = folder.appendingPathComponent("shared")
+    try! FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)
+    settings.saveFolder = saves
+    settings.format = .png
+    let clipboard = NSPasteboard.general.changeCount
+    let image = picture(400, 300, background: white) { secret($0, CGRect(x: 100, y: 80, width: 120, height: 60)) }
+    var results: [ShareResult] = []
+
+    /// A capture with a margin and a cover over part of it.
+    func capture() -> (CaptureSession, () -> CaptureSession.Outcome?) {
+        var options = FinishOptions()
+        options.margin = true
+        let (session, outcome) = start(image, options: options)
+        drag(session, from: CGPoint(x: 60, y: 260), to: CGPoint(x: 260, y: 120))
+        session.choose(.cover)
+        drag(session, from: CGPoint(x: 100, y: 220), to: CGPoint(x: 160, y: 180))
+        session.makeShare = { shot in
+            let sheet = try OutputService().shareSheet(shot, in: shares)
+            sheet.onResult = { results.append($0) }
+            return sheet
+        }
+        return (session, outcome)
+    }
+    func mouse(_ type: NSEvent.EventType, at time: TimeInterval) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: CGPoint(x: 300, y: 50), modifierFlags: [], timestamp: time,
+                           windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+    func key(_ characters: String, _ code: UInt16, at time: TimeInterval, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: time, windowNumber: 0,
+                         context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                         isARepeat: false, keyCode: code)!
+    }
+    func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+    func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+
+    // The menu is cancelled.
+    var (session, outcome) = capture()
+    let area = session.state.rect, marks = session.drawing.marks.count
+    session.share()
+    expect([session.sharing != nil, outcome() == nil, pickers.count == 1], [true, true, true], "menu open, capture stays")
+    expect(pickers[0].anchor === session.views[0].shareButton && pickers[0].anchor != nil, true, "opens at the button")
+    expect(FileManager.default.fileExists(atPath: pickers[0].file.path), true, "the picture is made at once")
+    let earlier = now()
+    session.sharing?.sharingServicePicker(real, didChoose: nil)
+    expect([session.sharing == nil, outcome() == nil, session.state.rect == area, session.drawing.marks.count == marks],
+           [true, true, true, true], "cancelled: everything as before")
+    expect([session.swallows(key("\u{1B}", 53, at: earlier)), session.swallows(mouse(.leftMouseDown, at: earlier)),
+            session.swallows(mouse(.leftMouseUp, at: earlier))], [true, true, true],
+           "the Esc or click that closed it does nothing more")
+    expect(session.swallows(mouse(.leftMouseDown, at: now() + 1)), false, "the next click is the capture's")
+
+    // While it is open: nothing reaches the capture; Esc and a click close it.
+    session.choose(.rectangle)
+    let window = OverlayWindow(frame: screen, view: session.views[0])
+    window.swallows = { [weak session] in session?.swallows($0) ?? false }
+    session.share()
+    window.sendEvent(key("`", 50, at: now()))
+    expect(window.performKeyEquivalent(with: key("s", 1, at: now(), .command)), true, "⌘S is dropped")
+    window.sendEvent(key("\r", 36, at: now()))
+    expect([session.sharing != nil, outcome() == nil, session.drawing.tool == .rectangle], [true, true, true],
+           "keys do nothing")
+    session.copy()
+    expect(outcome() == nil, true, "no other action while the menu is open")
+    window.sendEvent(key("\u{1B}", 53, at: now()))
+    expect([session.sharing == nil, pickers[1].closed == 1, outcome() == nil], [true, true, true],
+           "Esc closes the menu, not the capture")
+    session.share()
+    window.sendEvent(mouse(.leftMouseDown, at: now()))
+    window.sendEvent(mouse(.leftMouseDragged, at: now()))
+    window.sendEvent(mouse(.leftMouseUp, at: now()))
+    expect([session.sharing == nil, pickers[2].closed == 1, outcome() == nil], [true, true, true], "a click closes it")
+    expect([session.state.rect == area, session.drawing.marks.count == marks], [true, true], "and draws nothing")
+
+    // Something interrupts the capture.
+    (session, outcome) = capture()
+    session.share()
+    session.cancel()
+    if case .cancelled = outcome() { expect(pickers[3].closed, 1, "the menu goes with the capture") }
+    else { expect(true, false, "cancelled") }
+
+    // A service is chosen.
+    for format in ImageFormat.allCases {
+        settings.format = format
+        (session, outcome) = capture()
+        session.share()
+        let sheet = session.sharing!, picker = pickers.last!
+        expect(sheet.sharingServicePicker(real, delegateFor: service) === sheet, true, "the service reports to us")
+        sheet.sharingServicePicker(real, didChoose: service)
+        expect([outcome() == nil, session.swallows(mouse(.leftMouseDown, at: now()))], [true, true],
+               "the menu gets to start the service first")
+        wait(0.05)
+        guard case .share(let shot) = outcome() else { expect(true, false, "capture ends"); continue }
+        expect([ShareSheet.live.contains { $0 === sheet }, picker.closed == 0], [true, true], "menu and service kept")
+
+        // What was shared is what Save writes, for the same capture.
+        let (other, saved) = capture()
+        other.save()
+        var file: URL?
+        if case .save(let same) = saved() { OutputService().save(same) { file = $0 } }
+        let shared = try? Data(contentsOf: picker.file)
+        expect([shared != nil, shared == file.flatMap { try? Data(contentsOf: $0) }], [true, true], "same bytes, \(format)")
+        expect([picker.file.pathExtension == format.rawValue, picker.file.lastPathComponent.hasPrefix("Screenshot_"),
+                picker.file.deletingLastPathComponent().lastPathComponent == "shared"], [true, true, true],
+               "same kind of name, in the temporary folder")
+        try? FileManager.default.removeItem(at: file!)
+
+        results = []
+        sheet.sharingService(service, didShareItems: [])
+        expect(results, [.shared], "done")
+    }
+    expect((try? FileManager.default.contentsOfDirectory(atPath: saves.path)) ?? ["?"], [], "nothing in the save folder")
+    expect(NSPasteboard.general.changeCount, clipboard, "nothing on the clipboard")
+
+    // The service fails, or is cancelled.
+    for (error, result) in [(CocoaError(.userCancelled), ShareResult.cancelled),
+                            (CocoaError(.fileNoSuchFile), .failed(CocoaError(.fileNoSuchFile).localizedDescription))] {
+        results = []
+        (session, outcome) = capture()
+        session.share()
+        let sheet = session.sharing!
+        sheet.sharingServicePicker(real, didChoose: service)
+        wait(0.05)
+        sheet.sharingService(service, didFailToShareItems: [], error: error)
+        sheet.sharingService(service, didShareItems: [])
+        expect(results, [result], "reported once: \(result)")
+    }
+    wait(1.2)
+    expect(ShareSheet.live.count, 0, "nothing kept once it is over")
+
+    // The picture cannot be written.
+    (session, outcome) = capture()
+    session.makeShare = { _ in throw CocoaError(.fileWriteUnknown) }
+    session.share()
+    if case .shareFailed = outcome() { expect(true, true, "offer to save") } else { expect(true, false, "offer to save") }
+
+    // The result panel of a scrolling capture (never shown).
+    settings.format = .png
+    let shot = Screenshot(image: image, scale: 1, rect: CGRect(x: 0, y: 0, width: 400, height: 300))
+    let panel = ScrollResultPanel(shot: shot, screenFrame: screen, note: nil, output: OutputService())
+    var closed = false, delivered = false, remembered = false
+    panel.onClose = { closed = true }
+    panel.onDelivered = { _ in delivered = true }
+    panel.onRemember = { remembered = true }
+    func open() -> ShareSheet? {
+        panel.flow.press(.share)
+        for _ in 0..<200 where panel.sharing == nil { wait(0.02) }
+        return panel.sharing
+    }
+    var sheet = open()
+    expect([sheet != nil, pickers.last?.anchor != nil, panel.flow.busy], [true, true, true], "panel: menu at the button")
+    panel.window.onKey?(.close)
+    expect([panel.sharing == nil, panel.flow.busy, panel.flow.delivered, closed], [true, false, false, false],
+           "Esc closes the menu, the panel stays, not delivered")
+    sheet = open()
+    sheet?.sharingServicePicker(real, didChoose: service)
+    expect([panel.sharing == nil, panel.flow.busy, panel.flow.delivered], [true, false, false], "chosen, not done")
+    sheet?.sharingService(service, didShareItems: [])
+    expect([panel.flow.delivered, remembered, closed, delivered], [true, true, false, false],
+           "delivered: stays open, no Copied or Saved notification")
+    expect(sheet.map { FileManager.default.fileExists(atPath: $0.file.path) } ?? false, true, "the file is still there")
+    panel.flow.requestClose()
+    expect(closed, true, "closes without asking")
+    for picker in pickers where picker.file.path.hasPrefix(PreviewFiles.folder.path) {
+        try? FileManager.default.removeItem(at: picker.file)
+    }
+    ShareSheet.makePicker = { NSSharingServicePicker(items: [$0]) }
+}
+
+MainActor.assumeIsolated { run(); runTimed(); runWaiting(); runShare(); try? FileManager.default.removeItem(at: folder) }
 print("\(checks) route checks, \(failures) failures")
 exit(failures == 0 ? 0 : 1)

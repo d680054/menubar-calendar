@@ -11,7 +11,7 @@ import Foundation
 /// read the keys from here.
 enum CaptureCommand: Equatable {
     case tool(MarkTool)
-    case undo, cancel, recognize, translate, preview, scroll, save, copy, pin, ratioLock
+    case undo, cancel, recognize, translate, preview, scroll, share, save, copy, pin, ratioLock
 
     enum Key: Equatable {
         /// A key on its own.
@@ -26,7 +26,7 @@ enum CaptureCommand: Equatable {
     static let all: [CaptureCommand] = [
         .tool(.rectangle), .tool(.ellipse), .tool(.line), .tool(.arrow), .tool(.pencil),
         .tool(.pixelate), .tool(.cover), .tool(.text), .tool(.number), .tool(.highlight),
-        .undo, .cancel, .recognize, .translate, .preview, .scroll, .save, .copy, .pin, .ratioLock
+        .undo, .cancel, .recognize, .translate, .preview, .scroll, .share, .save, .copy, .pin, .ratioLock
     ]
 
     var key: Key? {
@@ -51,7 +51,7 @@ enum CaptureCommand: Equatable {
         case .save: return .command("s")
         case .copy: return .enter
         case .pin: return .plain("t")
-        case .ratioLock: return nil
+        case .share, .ratioLock: return nil
         }
     }
 
@@ -92,6 +92,7 @@ enum CaptureCommand: Equatable {
         case .translate: pair = ("翻译", "Translate")
         case .preview: pair = ("用预览打开", "Open in Preview")
         case .scroll: pair = ("滚动截图", "Scrolling capture")
+        case .share: pair = ("分享", "Share")
         case .save: pair = ("保存", "Save")
         case .copy: pair = ("复制", "Copy")
         case .pin: pair = ("钉在屏幕上", "Pin to screen")

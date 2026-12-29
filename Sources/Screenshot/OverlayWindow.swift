@@ -28,8 +28,17 @@ final class OverlayWindow: NSPanel {
         setFrame(frame, display: false)
     }
 
+    /// Events the capture must not see (while the share menu is open).
+    var swallows: ((NSEvent) -> Bool)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if swallows?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     /// A click or a key puts the button hint away.
     override func sendEvent(_ event: NSEvent) {
+        if swallows?(event) == true { return }
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown:
             (contentView as? SelectionView)?.dismissHint()

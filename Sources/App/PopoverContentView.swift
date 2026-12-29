@@ -25,7 +25,7 @@ final class TooltipLabelView: NSView {
 /// A lightweight floating tip window so holiday names never overlap the grid.
 final class TooltipController {
     static let shared = TooltipController()
-    private var panel: NSPanel?
+    private(set) var panel: NSPanel?
 
     /// Shows a floating tooltip near `anchor` (mouse location by default).
     /// The box sizes itself to the text (wrapping long lines) and flips to the
@@ -34,7 +34,8 @@ final class TooltipController {
         hide()
         let font = NSFont.systemFont(ofSize: 11)
         let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
+        // Every line of a day with several events starts at the same edge.
+        paragraph.alignment = .left
         paragraph.lineBreakMode = .byWordWrapping
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
         let attributed = NSAttributedString(string: text, attributes: attrs)
@@ -42,11 +43,13 @@ final class TooltipController {
         let naturalWidth = ceil((text.components(separatedBy: "\n")
             .map { ($0 as NSString).size(withAttributes: attrs).width }
             .max() ?? 0))
-        let textWidth = max(min(naturalWidth, maxTextWidth), 18)
+        let wrapWidth = max(min(naturalWidth, maxTextWidth), 18)
         let bounding = attributed.boundingRect(
-            with: NSSize(width: textWidth, height: 2000),
+            with: NSSize(width: wrapWidth, height: 2000),
             options: [.usesLineFragmentOrigin, .usesFontLeading]
         )
+        // Wrapped lines end short of the limit: keep the two sides even.
+        let textWidth = max(min(ceil(bounding.width) + 1, wrapWidth), 18)
         let textHeight = ceil(bounding.height)
         let horizontalPadding: CGFloat = 12
         let verticalPadding: CGFloat = 7

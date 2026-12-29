@@ -98,6 +98,9 @@ final class SelectionView: NSView {
             session?.openInPreview(option: NSEvent.modifierFlags.contains(.option))
         }
         toolbar.onScroll = { [weak session] in session?.startScrolling() }
+        toolbar.onShare = { [weak session] in
+            session?.share(option: NSEvent.modifierFlags.contains(.option))
+        }
         notice.isHidden = true
         notice.alignment = .center
         notice.textColor = .white
@@ -246,6 +249,9 @@ final class SelectionView: NSView {
         hints.dismiss()
         hintView.isHidden = true
     }
+
+    /// What the share menu opens from.
+    var shareButton: NSView? { toolbar.isHidden ? nil : toolbar.view(of: .share) }
 
     /// A visible button and the control it is part of, in view coordinates.
     func buttonFrame(_ command: CaptureCommand) -> (button: CGRect, bar: CGRect)? {
@@ -531,7 +537,7 @@ final class SelectionView: NSView {
         case .translate: session.translate()
         case .preview: session.openInPreview()
         case .scroll: session.startScrolling()
-        case .undo, .cancel, .save, .copy, .ratioLock: break
+        case .undo, .cancel, .share, .save, .copy, .ratioLock: break
         }
     }
 

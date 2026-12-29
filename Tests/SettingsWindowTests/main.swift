@@ -1,4 +1,5 @@
-// Settings, opened the way the menu and the calendar's button open it.
+// The app's own windows: Settings, opened the way the menu and the calendar's
+// button open it, and the tooltip over a date.
 
 import AppKit
 
@@ -68,6 +69,66 @@ func run() {
     expect(at(tiny, small).maxY, 575, "too tall: the title bar stays on screen")
 }
 
-MainActor.assumeIsolated { run() }
+/// The columns with ink in each line of text of a rendered label.
+func ink(_ rep: NSBitmapImageRep) -> [(left: Int, right: Int)] {
+    var lines: [(left: Int, right: Int)] = []
+    var inLine = false
+    for y in 0..<rep.pixelsHigh {
+        let columns = (0..<rep.pixelsWide).filter { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+        guard let left = columns.first, let right = columns.last else { inLine = false; continue }
+        if inLine {
+            let last = lines.count - 1
+            lines[last] = (min(lines[last].left, left), max(lines[last].right, right))
+        } else {
+            lines.append((left, right))
+            inLine = true
+        }
+    }
+    return lines
+}
+
+@MainActor
+func tooltips() {
+    let tips = TooltipController.shared
+    let screen = NSScreen.main!.visibleFrame
+    let middle = NSPoint(x: screen.midX, y: screen.midY)
+    for (name, text) in [
+        ("two events", "Boxing Day\nVIC Summer Holidays (2026–27)"),
+        ("a long line", "Boxing Day\nVictorian school summer holidays, the longest break of the whole year, ending late January"),
+        ("Chinese", "元旦\n维多利亚州中小学暑期长假（二〇二六至二〇二七学年），一直放到一月底，请提前安排好孩子的活动与出行计划"),
+        ("one long word", "A\n" + String(repeating: "W", count: 90))
+    ] {
+        tips.show(text, anchor: middle)
+        let panel = tips.panel!
+        panel.alphaValue = 0
+        let label = panel.contentView!.subviews.compactMap { $0 as? TooltipLabelView }.first!
+        let rep = label.bitmapImageRepForCachingDisplay(in: label.bounds)!
+        label.cacheDisplay(in: label.bounds, to: rep)
+        let lines = ink(rep)
+        let scale = CGFloat(rep.pixelsWide) / label.bounds.width
+        expect(lines.count >= text.components(separatedBy: "\n").count, true, "\(name): every line drawn")
+        let lefts = lines.map { CGFloat($0.left) / scale }
+        expect(lefts.max()! - lefts.min()! <= 2.5, true, "\(name): one left edge (\(lefts))")
+        expect(lines.allSatisfy { $0.right < rep.pixelsWide - 1 }, true, "\(name): nothing cut at the right")
+        // The whole text fits the label's height.
+        let needed = label.attributed.boundingRect(with: NSSize(width: label.bounds.width, height: 4000),
+                                                   options: [.usesLineFragmentOrigin, .usesFontLeading])
+        expect(needed.height <= label.bounds.height + 0.5, true, "\(name): nothing cut at the bottom")
+        let right = panel.frame.width - label.frame.maxX
+        expect(abs(right - label.frame.minX) < 0.5, true, "\(name): even sides")
+        let used = CGFloat(lines.map(\.right).max()!) / scale
+        expect(label.bounds.width - used < 24, true, "\(name): no wide gap on the right (\(label.bounds.width - used))")
+        for x in [screen.minX + 1, screen.maxX - 1] {
+            for y in [screen.minY + 1, screen.maxY - 1] {
+                tips.show(text, anchor: NSPoint(x: x, y: y))
+                tips.panel!.alphaValue = 0
+                expect(screen.contains(tips.panel!.frame), true, "\(name): on screen at \(x), \(y)")
+            }
+        }
+        tips.hide()
+    }
+}
+
+MainActor.assumeIsolated { run(); tooltips() }
 print("\(checks) settings window checks, \(failures) failures")
 exit(failures == 0 ? 0 : 1)

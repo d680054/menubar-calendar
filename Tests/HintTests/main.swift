@@ -78,7 +78,7 @@ func words() {
                "named: \(command)")
     }
     let labels = CaptureCommand.all.compactMap(\.keyLabel)
-    expect(labels.count, CaptureCommand.all.count - 1, "all but the lock have a key")
+    expect(labels.count, CaptureCommand.all.count - 2, "all but Share and the lock have a key")
     expect(Set(labels).count, labels.count, "no key twice")
 }
 
@@ -161,7 +161,7 @@ func keys() {
             expect(session.drawing.hasMarks, true, "something to undo")
             press(capture, command)
             expect(session.drawing.hasMarks, false, "⌘Z undoes")
-        case .ratioLock:
+        case .ratioLock, .share:
             break
         default:
             press(capture, command)
