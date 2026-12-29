@@ -30,6 +30,9 @@ final class ShareSheet: NSObject, @preconcurrency NSSharingServicePickerDelegate
 
     private(set) var menuOpen = false
     private var picker: SharePicker?
+    /// The window the menu was opened from: its button must stay good for as
+    /// long as the system may use it, after the capture has gone.
+    private var anchorWindow: NSWindow?
     private var service: NSSharingService?
 
     init(file: URL) {
@@ -41,6 +44,7 @@ final class ShareSheet: NSObject, @preconcurrency NSSharingServicePickerDelegate
         let picker = Self.makePicker(file)
         picker.delegate = self
         self.picker = picker
+        anchorWindow = button.window
         menuOpen = true
         Self.live.append(self)
         picker.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -100,8 +104,8 @@ final class ShareSheet: NSObject, @preconcurrency NSSharingServicePickerDelegate
     }
 
     private func finish(_ result: ShareResult) {
-        guard let onResult else { return }
-        onResult(result)
+        // `end` drops the listener, so it hears of one result only.
+        onResult?(result)
         end()
     }
 }

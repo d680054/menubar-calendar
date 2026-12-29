@@ -783,7 +783,7 @@ final class CaptureSession {
 
     private func complete(_ action: Action, option: Bool) {
         finishEditing()
-        guard sharing == nil, let rect = state.rect, !state.isDragging, drawing.gesture == nil else { return }
+        guard !finished, sharing == nil, let rect = state.rect, !state.isDragging, drawing.gesture == nil else { return }
         // Never a mix: the windows' image arrives, or is given up, first.
         if windowSelection?.pending == true {
             waiting = (action, option)
@@ -880,10 +880,7 @@ final class CaptureSession {
         ScreenshotSettings.shared.markerColor = drawing.markerColor
         ScreenshotSettings.shared.markSizes = drawing.sizes
         editing = nil
-        views.forEach {
-            $0.discardEditor()
-            $0.dismissHint()
-        }
+        views.forEach { $0.end() }
         overlays.forEach { $0.orderOut(nil) }
         overlays = []
         NSCursor.arrow.set()

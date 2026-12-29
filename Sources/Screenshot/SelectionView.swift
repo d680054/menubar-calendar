@@ -6,7 +6,9 @@
 import AppKit
 
 final class SelectionView: NSView {
-    private unowned let session: CaptureSession
+    /// Nil once the capture is over. AppKit, and the share menu, can hold this
+    /// view longer than the session lives, and still send it events.
+    private weak var session: CaptureSession?
     private let display: Int
     private let screenFrame: CGRect
 
@@ -129,6 +131,7 @@ final class SelectionView: NSView {
     }
 
     func refresh() {
+        guard let session else { return }
         let state = session.state
         let selected = state.display == display ? state.rect.map(local) : nil
         let hovered = session.hover.flatMap { $0.display == display ? local($0.rect) : nil }
@@ -207,6 +210,22 @@ final class SelectionView: NSView {
         refreshHint()
     }
 
+    /// The capture is over: nothing more comes in, and the frozen screen is let
+    /// go at once. The buttons stay, for the share menu opened from one.
+    func end() {
+        session = nil
+        discardEditor()
+        dismissHint()
+        trackingAreas.forEach(removeTrackingArea)
+        window?.ignoresMouseEvents = true
+        window?.acceptsMouseMovedEvents = false
+        window?.makeFirstResponder(nil)
+        backdrop.layer?.contents = nil
+        marks.clear()
+        magnifier.image = nil
+        magnifier.isHidden = true
+    }
+
     // MARK: Button hints
 
     /// The visible button at `point` (view coordinates).
@@ -226,6 +245,7 @@ final class SelectionView: NSView {
 
     /// The pointer is at `point`, or has left (nil).
     func hover(at point: CGPoint?) {
+        guard session != nil else { return }
         hints.pointer(over: point.flatMap(hintTarget(at:)), at: ProcessInfo.processInfo.systemUptime)
         refreshHint()
         hintWork?.cancel()
@@ -269,7 +289,7 @@ final class SelectionView: NSView {
 
     /// Shows or moves the hint to match the controls as they are now.
     private func refreshHint() {
-        guard let command = hints.shown else {
+        guard let session, let command = hints.shown else {
             hintView.isHidden = true
             return
         }
@@ -288,6 +308,7 @@ final class SelectionView: NSView {
     }
 
     private func refreshMarks(selected: CGRect?) {
+        guard let session else { return }
         let drawing = session.drawing
         var visible = selected == nil ? [] : drawing.visibleMarks
         // The text being typed is shown by the editor instead.
@@ -329,7 +350,7 @@ final class SelectionView: NSView {
     }
 
     private func refreshEditor() {
-        guard let edit = session.editing, session.state.display == display else {
+        guard let session, let edit = session.editing, session.state.display == display else {
             discardEditor()
             return
         }
@@ -345,7 +366,7 @@ final class SelectionView: NSView {
     }
 
     private func refreshMagnifier(container: CGRect) {
-        guard let target = session.magnifierTarget, target.display == display,
+        guard let session, let target = session.magnifierTarget, target.display == display,
               let pointer = session.pointer else {
             magnifier.isHidden = true
             return
@@ -381,6 +402,7 @@ final class SelectionView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
+        guard session != nil else { return }
         addTrackingArea(NSTrackingArea(
             rect: .zero,
             options: [.activeAlways, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited],
@@ -393,6 +415,7 @@ final class SelectionView: NSView {
     }
 
     private func setCursor(at global: CGPoint) {
+        guard let session else { return }
         let state = session.state
         let point = CGPoint(x: global.x - screenFrame.minX, y: global.y - screenFrame.minY)
         if state.isMoving {
@@ -413,6 +436,7 @@ final class SelectionView: NSView {
     }
 
     private func setSelectionCursor(global: CGPoint, local: CGPoint, rect: CGRect) {
+        guard let session else { return }
         let drawing = session.drawing
         if let mark = drawing.selected, let handle = AnnotationGeometry.handle(at: local, of: mark) {
             if case .box(let box) = handle { Self.cursor(for: box).set() }
@@ -454,10 +478,12 @@ final class SelectionView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        guard let session else { return }
         session.focus(display: display)
     }
 
     override func mouseMoved(with event: NSEvent) {
+        guard let session else { return }
         let point = globalPoint(event)
         session.pointerMoved(to: point, display: display)
         setCursor(at: point)
@@ -469,6 +495,7 @@ final class SelectionView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard let session else { return }
         let point = globalPoint(event)
         session.mouseDown(at: point, display: display, clicks: event.clickCount,
                           shift: event.modifierFlags.contains(.shift))
@@ -476,12 +503,14 @@ final class SelectionView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard let session else { return }
         let point = globalPoint(event)
         session.mouseDragged(to: point, shift: event.modifierFlags.contains(.shift))
         setCursor(at: point)
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard let session else { return }
         let point = globalPoint(event)
         session.mouseUp(at: point, shift: event.modifierFlags.contains(.shift),
                         option: event.modifierFlags.contains(.option))
@@ -489,21 +518,21 @@ final class SelectionView: NSView {
     }
 
     override func flagsChanged(with event: NSEvent) {
-        session.shiftChanged(event.modifierFlags.contains(.shift))
+        session?.shiftChanged(event.modifierFlags.contains(.shift))
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        session.secondaryClick(at: globalPoint(event), display: display)
+        session?.secondaryClick(at: globalPoint(event), display: display)
     }
 
     // MARK: Keyboard
 
-    override var acceptsFirstResponder: Bool { true }
+    override var acceptsFirstResponder: Bool { session != nil }
 
     override func keyDown(with event: NSEvent) {
         dismissHint()
         // While typing, every key belongs to the text view.
-        guard session.editing == nil else { return }
+        guard let session, session.editing == nil else { return }
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         let repeating = event.isARepeat
         switch event.keyCode {
@@ -529,6 +558,7 @@ final class SelectionView: NSView {
 
     /// The commands that have a key of their own.
     private func run(_ command: CaptureCommand) {
+        guard let session else { return }
         switch command {
         case .tool(.select): if session.drawing.tool != .select { session.choose(.select) }
         case .tool(let tool): session.choose(tool)
@@ -542,6 +572,7 @@ final class SelectionView: NSView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let session else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         dismissHint()

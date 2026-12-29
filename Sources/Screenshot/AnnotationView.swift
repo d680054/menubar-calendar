@@ -64,6 +64,14 @@ final class AnnotationView: PassiveView {
         if !dirty.isNull { setNeedsDisplay(dirty.insetBy(dx: -2, dy: -2).integral) }
     }
 
+    /// Lets go of the picture and of what was drawn.
+    func clear() {
+        marks = []
+        source = nil
+        windowed = false
+        layer?.contents = nil
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard windowed || !marks.isEmpty,
               let context = NSGraphicsContext.current?.cgContext else { return }

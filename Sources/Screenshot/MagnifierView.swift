@@ -11,8 +11,8 @@ final class MagnifierView: NSView {
     private static let cell: CGFloat = 8
     private static let footer: CGFloat = 36
 
-    /// Follows the selection's base image.
-    var image: CGImage {
+    /// Follows the selection's base image. Nil once the capture is over.
+    var image: CGImage? {
         didSet { if image !== oldValue { hex = "" } }
     }
     private var x = 0, y = 0
@@ -29,7 +29,7 @@ final class MagnifierView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func update(x: Int, y: Int, position: CGPoint, copied: String?) {
-        if x != self.x || y != self.y || hex.isEmpty {
+        if let image, x != self.x || y != self.y || hex.isEmpty {
             hex = PixelColor.hex(of: image, x: x, y: y) ?? "?"
         }
         self.x = x
@@ -40,7 +40,7 @@ final class MagnifierView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        guard let image, let context = NSGraphicsContext.current?.cgContext else { return }
         let cell = Self.cell
         let grid = CGRect(x: 0, y: Self.footer, width: bounds.width, height: CGFloat(Self.rows) * cell)
         NSColor.black.setFill()

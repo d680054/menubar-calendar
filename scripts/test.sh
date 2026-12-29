@@ -82,6 +82,19 @@ swiftc -O \
 "$OUT/translation-tests"
 defaults delete translation-tests >/dev/null 2>&1 || true
 
+# Events that arrive after a capture has ended.
+swiftc -O \
+    -module-cache-path "$PROJECT_DIR/.build/mc26" \
+    -sdk "$SDK_PATH" \
+    -target "$TEST_ARCH-apple-macos13.0" \
+    "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
+    "${CAPTURE_SOURCES[@]}" \
+    "$PROJECT_DIR"/Tests/AfterCaptureTests/main.swift \
+    -o "$OUT/after-capture-tests"
+
+"$OUT/after-capture-tests"
+defaults delete after-capture-tests >/dev/null 2>&1 || true
+
 # Opening Settings, through the app delegate. A copy of the sources without the
 # app's entry point and with its own data folder, so nothing real is touched.
 cp -R "$PROJECT_DIR/Sources" "$OUT/app"
