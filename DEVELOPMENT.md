@@ -31,7 +31,7 @@
 ### 打包可分发 DMG（GitHub Releases，0 成本）
 
 ```bash
-./scripts/package-release.sh 1.3.3
+./scripts/package-release.sh 1.3.4
 ```
 
 脚本会构建 app（带 `Resources/AppIcon.icns` 图标与版本号），并生成：
@@ -42,8 +42,8 @@
 发布到 GitHub Releases 示例：
 
 ```bash
-gh release create v1.3.3 dist/MenubarCalendar.dmg dist/MenubarCalendar.dmg.sha256 \
-  --title "MenubarCalendar v1.3.3" --notes "Release notes..."
+gh release create v1.3.4 dist/MenubarCalendar.dmg dist/MenubarCalendar.dmg.sha256 \
+  --title "MenubarCalendar v1.3.4" --notes "Release notes..."
 ```
 
 ### GitHub Pages 下载页
