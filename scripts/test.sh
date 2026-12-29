@@ -55,3 +55,16 @@ swiftc -O \
     -o "$OUT/capture-route-tests"
 
 "$OUT/capture-route-tests"
+
+# Translation: the rules, the states and the window, with a fake translator.
+swiftc -O \
+    -module-cache-path "$PROJECT_DIR/.build/mc26" \
+    -sdk "$SDK_PATH" \
+    -target "$TEST_ARCH-apple-macos13.0" \
+    "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
+    "${CAPTURE_SOURCES[@]}" \
+    "$PROJECT_DIR"/Tests/TranslationTests/main.swift \
+    -o "$OUT/translation-tests"
+
+"$OUT/translation-tests"
+defaults delete translation-tests >/dev/null 2>&1 || true

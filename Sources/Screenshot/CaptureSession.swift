@@ -25,13 +25,15 @@ final class CaptureSession {
         /// The content at its captured size, without margin or shadow.
         case pin(Screenshot)
         case recognize(Screenshot)
+        /// Like `recognize`, with the text then translated.
+        case translate(Screenshot)
         case preview(Screenshot)
         /// The overlay is gone; scroll capture this part of the screen.
         case scroll(ScrollArea)
         case failed(Error)
     }
 
-    private enum Action { case copy, save, pin, recognize, preview }
+    private enum Action { case copy, save, pin, recognize, translate, preview }
 
     struct TextEdit {
         var id: Int?
@@ -662,6 +664,7 @@ final class CaptureSession {
     func save(option: Bool = false) { complete(.save, option: option) }
     func pin() { complete(.pin, option: false) }
     func recognizeText(option: Bool = false) { complete(.recognize, option: option) }
+    func translate(option: Bool = false) { complete(.translate, option: option) }
     func openInPreview(option: Bool = false) { complete(.preview, option: option) }
 
     /// Hands the selected area over to a scrolling capture.
@@ -754,7 +757,7 @@ final class CaptureSession {
             image = composed
         }
         var textSource: CGImage?
-        if action == .recognize {
+        if action == .recognize || action == .translate {
             // Pixelated and covered stay hidden; other marks would only confuse it.
             let hidden = drawing.marks.filter { $0.tool == .pixelate || $0.tool == .cover }
             guard let read = hidden.isEmpty ? shape : AnnotationRenderer.export(
@@ -783,6 +786,7 @@ final class CaptureSession {
         case .save: finish(.save(shot))
         case .pin: finish(.pin(shot))
         case .recognize: finish(.recognize(shot))
+        case .translate: finish(.translate(shot))
         case .preview: finish(.preview(shot))
         }
     }

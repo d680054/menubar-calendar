@@ -77,7 +77,7 @@ func secret(_ c: CGContext, _ rect: CGRect, alpha: CGFloat = 1) {
 let screen = CGRect(x: 0, y: 0, width: 400, height: 300)
 let white = CGColor(gray: 1, alpha: 1)
 
-enum Route: String, CaseIterable { case copy, save, pin, text, preview }
+enum Route: String, CaseIterable { case copy, save, pin, text, translate, preview }
 
 @MainActor
 func start(_ image: CGImage, windows: [WindowInfo] = [], windowImages: [CGImage] = [],
@@ -105,10 +105,11 @@ func finish(_ session: CaptureSession, _ route: Route, _ outcome: () -> CaptureS
     case .save: session.save()
     case .pin: session.pin()
     case .text: session.recognizeText()
+    case .translate: session.translate()
     case .preview: session.openInPreview()
     }
     switch outcome() {
-    case .copy(let shot), .save(let shot), .pin(let shot), .recognize(let shot), .preview(let shot): return shot
+    case .copy(let shot), .save(let shot), .pin(let shot), .recognize(let shot), .translate(let shot), .preview(let shot): return shot
     default: return nil
     }
 }
@@ -151,13 +152,13 @@ func outputs(_ shot: Screenshot, _ route: Route) -> [(String, CGImage)] {
         view.onCopy?()
         view.onSave?()
         PinController.shared.closeAll()
-    case .text: break
+    case .text, .translate: break
     }
     return result
 }
 
 /// How many outputs each route gives.
-let counts: [Route: Int] = [.copy: 2, .save: 3, .pin: 5, .text: 2, .preview: 3]
+let counts: [Route: Int] = [.copy: 2, .save: 3, .pin: 5, .text: 2, .translate: 2, .preview: 3]
 
 @MainActor
 func run() {

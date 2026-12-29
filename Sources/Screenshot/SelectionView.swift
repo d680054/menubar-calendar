@@ -88,6 +88,9 @@ final class SelectionView: NSView {
         toolbar.onRecognize = { [weak session] in
             session?.recognizeText(option: NSEvent.modifierFlags.contains(.option))
         }
+        toolbar.onTranslate = { [weak session] in
+            session?.translate(option: NSEvent.modifierFlags.contains(.option))
+        }
         toolbar.onPreview = { [weak session] in
             session?.openInPreview(option: NSEvent.modifierFlags.contains(.option))
         }
@@ -436,6 +439,7 @@ final class SelectionView: NSView {
             case "0": session.choose(.cover)
             case "t": session.pin()
             case "o": session.recognizeText()
+            case "l": session.translate()
             case "p": session.openInPreview()
             case "s": session.startScrolling()
             case "`" where session.drawing.tool != .select: session.choose(.select)

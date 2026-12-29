@@ -290,12 +290,14 @@ final class ScreenshotController: ObservableObject {
             remember(shot)
             signalDone()
             busy = false
-        case .recognize(let shot):
+        case .recognize(let shot), .translate(let shot):
             guard let source = shot.textSource else {
                 busy = false
                 return
             }
-            TextWindow.shared.recognize(source) { [weak self] in self?.saveAgain(shot) }
+            var translate = false
+            if case .translate = outcome { translate = true }
+            TextWindow.shared.recognize(source, translate: translate) { [weak self] in self?.saveAgain(shot) }
             remember(shot)
             signalDone()
             busy = false

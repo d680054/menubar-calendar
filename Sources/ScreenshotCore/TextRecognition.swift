@@ -13,6 +13,14 @@ struct TextPiece: Equatable {
     var box: CGRect
 }
 
+/// One line as laid out, with where it was (image pixels, bottom left origin).
+struct TextLine: Equatable {
+    var text: String
+    var box: CGRect
+    /// The gap above is clearly a paragraph break.
+    var gapBefore = false
+}
+
 enum TextLayout {
     static func isCJK(_ c: Character) -> Bool {
         guard let v = c.unicodeScalars.first?.value else { return false }
@@ -36,7 +44,15 @@ enum TextLayout {
 
     /// Lines top to bottom, pieces on one line left to right, and a blank line
     /// where the gap is clearly a paragraph break.
-    static func text(_ pieces: [TextPiece]) -> String {
+    static func text(_ pieces: [TextPiece]) -> String { text(lines(pieces)) }
+
+    static func text(_ lines: [TextLine]) -> String {
+        lines.enumerated().map { i, line in
+            (i == 0 ? "" : line.gapBefore ? "\n\n" : "\n") + line.text
+        }.joined()
+    }
+
+    static func lines(_ pieces: [TextPiece]) -> [TextLine] {
         var lines: [[TextPiece]] = []
         for piece in pieces.sorted(by: { $0.box.midY > $1.box.midY }) {
             // Same line: the middle of one is within the height of the other.
@@ -47,12 +63,12 @@ enum TextLayout {
                 lines.append([piece])
             }
         }
-        var result = "", bottom: CGFloat?
+        var result: [TextLine] = [], bottom: CGFloat?
         for line in lines {
             let ordered = line.sorted { $0.box.minX < $1.box.minX }
             let height = ordered.map(\.box.height).max() ?? 0
             let top = ordered.map(\.box.maxY).max() ?? 0
-            if let bottom { result += bottom - top > height * 1.2 ? "\n\n" : "\n" }
+            let gap = bottom.map { $0 - top > height * 1.2 } ?? false
             bottom = ordered.map(\.box.minY).min()
             var string = ""
             for piece in ordered {
@@ -61,7 +77,8 @@ enum TextLayout {
                 }
                 string += piece.string
             }
-            result += tightened(string)
+            let box = ordered.dropFirst().reduce(ordered[0].box) { $0.union($1.box) }
+            result.append(TextLine(text: tightened(string), box: box, gapBefore: gap))
         }
         return result
     }
@@ -87,10 +104,14 @@ enum TextRecognizer {
 
     /// Blocks until done; call off the main thread. `request.cancel()` stops it.
     static func text(in image: CGImage, using request: VNRecognizeTextRequest) throws -> String {
+        TextLayout.text(try lines(in: image, using: request))
+    }
+
+    static func lines(in image: CGImage, using request: VNRecognizeTextRequest) throws -> [TextLine] {
         let first = try pass(image, request)
         // With Chinese listed first (needed to read it at all) plain English is
         // read slightly worse, so text without any Chinese is read once more.
-        guard !first.isEmpty, !first.contains(where: TextLayout.isCJK),
+        guard !first.isEmpty, !first.contains(where: { $0.text.contains(where: TextLayout.isCJK) }),
               request.recognitionLanguages.contains("en-US") else { return first }
         let languages = request.recognitionLanguages
         request.recognitionLanguages = ["en-US"]
@@ -98,8 +119,8 @@ enum TextRecognizer {
         return try pass(image, request)
     }
 
-    private static func pass(_ image: CGImage, _ request: VNRecognizeTextRequest) throws -> String {
-        TextLayout.text(try pieces(image, request))
+    private static func pass(_ image: CGImage, _ request: VNRecognizeTextRequest) throws -> [TextLine] {
+        TextLayout.lines(try pieces(image, request))
     }
 
     static func pieces(_ image: CGImage, _ request: VNRecognizeTextRequest) throws -> [TextPiece] {
@@ -203,6 +224,11 @@ extension TextRecognizer {
     /// thread. `progress` gets tiles read and tiles to read, from any thread.
     static func tallText(in image: CGImage, cancel: TextCancel,
                          progress: @escaping (Int, Int) -> Void) throws -> String {
+        TextLayout.text(try tallLines(in: image, cancel: cancel, progress: progress))
+    }
+
+    static func tallLines(in image: CGImage, cancel: TextCancel,
+                          progress: @escaping (Int, Int) -> Void) throws -> [TextLine] {
         let languages = try request().recognitionLanguages
         let tiles = TextTiles.tiles(width: image.width, height: image.height)
         let lock = NSLock()
@@ -249,7 +275,7 @@ extension TextRecognizer {
         // As for one screenshot: text without any Chinese is read once more.
         let again = languages.contains("en-US")
         let first = try read(languages, passes: again ? 2 : 1)
-        guard again, !first.isEmpty, !chinese else { return TextLayout.text(first) }
-        return TextLayout.text(try read(["en-US"], passes: 2))
+        guard again, !first.isEmpty, !chinese else { return TextLayout.lines(first) }
+        return TextLayout.lines(try read(["en-US"], passes: 2))
     }
 }

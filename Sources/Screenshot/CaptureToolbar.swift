@@ -16,6 +16,7 @@ final class CaptureToolbar: NSView {
     var onSave: (() -> Void)?
     var onCopy: (() -> Void)?
     var onRecognize: (() -> Void)?
+    var onTranslate: (() -> Void)?
     var onPreview: (() -> Void)?
     var onScroll: (() -> Void)?
     private var scroll: NSButton!
@@ -77,6 +78,8 @@ final class CaptureToolbar: NSView {
         divider()
         add("xmark", "取消", "Cancel", #selector(cancelPressed)).contentTintColor = .systemRed
         _ = add("text.viewfinder", "识别文字 (O)", "Recognise text (O)", #selector(recognizePressed))
+        // Not a `translate` symbol: those are localised and draw Chinese.
+        _ = add("globe", "翻译 (L)", "Translate (L)", #selector(translatePressed))
         _ = add("macwindow", "用预览打开 (P)", "Open in Preview (P)", #selector(previewPressed))
         scroll = add("arrow.up.and.down.square", "滚动截图 (S)", "Scrolling capture (S)", #selector(scrollPressed))
         _ = add("square.and.arrow.down", "保存 (⌘S)", "Save (⌘S)", #selector(savePressed))
@@ -132,6 +135,7 @@ final class CaptureToolbar: NSView {
     @objc private func savePressed() { onSave?() }
     @objc private func copyPressed() { onCopy?() }
     @objc private func recognizePressed() { onRecognize?() }
+    @objc private func translatePressed() { onTranslate?() }
     @objc private func previewPressed() { onPreview?() }
     @objc private func scrollPressed() { onScroll?() }
 }
