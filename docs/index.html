@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MenubarCalendar 菜单栏日历 — 节气/节假日 · 澳洲假期 · 内置截图</title>
-<meta name="description" content="轻量原生 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，内置截图、标注与本机文字识别。免费下载。">
+<title>MenubarCalendar 菜单栏日历 — 节气/节假日 · 澳洲假期 · 内置截图与翻译</title>
+<meta name="description" content="轻量原生 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，内置截图、标注、本机文字识别与中英翻译。免费下载。">
 <link rel="icon" type="image/png" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.2.0">
+<body data-repo="YOUR_GITHUB/menubar-calendar" data-version="1.3.0">
 
 <header class="nav">
   <div class="wrap nav-inner">
@@ -31,14 +31,14 @@
     <div class="wrap">
       <img class="hero-icon" src="assets/icon.png" alt="MenubarCalendar 应用图标">
       <h1>菜单栏日历</h1>
-      <p class="sub">轻量原生的 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，一抬眼就能看到；现在还内置了截图工具。</p>
+      <p class="sub">轻量原生的 macOS 菜单栏日历：中国节气与法定节假日、澳大利亚各州公共假期和学校假期，一抬眼就能看到；内置截图和翻译工具。</p>
       <a class="btn" id="downloadBtn" href="#" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/>
         </svg>
         下载 macOS 版 (.dmg)
       </a>
-      <div class="hero-meta">免费 · v<span id="versionText">1.2.0</span> · macOS 13+（截图需 14+）· Apple Silicon（M 系列）· 离线可用</div>
+      <div class="hero-meta">免费 · v<span id="versionText">1.3.0</span> · macOS 13+（截图需 14+，翻译需 15+）· Apple Silicon 与 Intel · 离线可用</div>
       <div class="hero-links"><a id="releaseLink" href="#" target="_blank" rel="noopener">查看全部版本 / SHA256 校验值</a></div>
     </div>
   </section>
@@ -156,6 +156,11 @@
           <p>选好区域后按 S，在下面的应用里慢慢向下滚动，拼成一张长图。只支持向下滚动，复杂页面可能拼不好。</p>
         </div>
         <div class="card feature">
+          <div class="ico">🌐</div>
+          <h3>截图翻译（macOS 15+）</h3>
+          <p>按 L 识别选区里的文字并中英互译。用 Apple 的系统翻译在本机处理；语言包可能需要下载一次。</p>
+        </div>
+        <div class="card feature">
           <div class="ico">📌</div>
           <h3>钉图 · 文字识别 · 定时</h3>
           <p>把截图钉在屏幕上；在本机识别简体、繁体中文和英文；定时 3 / 5 / 10 秒截取菜单和悬停效果。</p>
@@ -182,8 +187,8 @@
         <p>需要「屏幕录制」权限（系统设置 → 隐私与安全性 → 录屏与系统录音），只用来读取屏幕画面生成截图。第一次使用截图时才会请求，授权后请退出并重新打开应用。截图功能需要 macOS 14 或更高版本。打开“完成后显示通知”时，第一次发通知前会另外请求通知权限。</p>
       </details>
       <details class="faq">
-        <summary>截图和识别的文字会上传吗？</summary>
-        <p>不会。截图、拼接和文字识别都在这台 Mac 上完成，应用不上传图片或识别结果。应用联网只是为了下载日历订阅（ICS）数据。</p>
+        <summary>截图、识别的文字和译文会上传吗？</summary>
+        <p>不会。截图、拼接和文字识别都在这台 Mac 上完成，应用不上传图片、识别结果或译文。应用自己联网只是为了下载日历订阅（ICS）数据。翻译由 Apple 的系统翻译在这台 Mac 上处理；Apple 说明它可能收集使用数据，但不包括文字内容。语言包没装时，需要经系统下载一次。</p>
       </details>
       <details class="faq">
         <summary>⌃⌘A 和别的应用冲突怎么办？</summary>
@@ -191,7 +196,7 @@
       </details>
       <details class="faq">
         <summary>支持 Intel Mac 吗？</summary>
-        <p>当前构建为 Apple Silicon（arm64）版本，适用于 M1/M2/M3/M4 等芯片的 Mac，日历要求 macOS 13 或更高，截图要求 macOS 14 或更高。Intel 机型需要自行用源码编译。</p>
+        <p>下载的是通用版本，已为 Apple Silicon（M1/M2/M3/M4 等）和 Intel 编译，用同一个文件。Intel 版目前只在 Rosetta 下通过了测试（文字识别除外），<strong>还没有在真实的 Intel Mac 上测试过</strong>，文字识别和翻译在 Intel Mac 上可能不可用。日历要求 macOS 13 或更高，截图要求 14 或更高，翻译要求 15 或更高。</p>
       </details>
       <details class="faq">
         <summary>应用在哪里打开设置？如何退出？</summary>
@@ -211,7 +216,7 @@
       </details>
       <details class="faq">
         <summary>怎么自己从源码构建？</summary>
-        <p>需要 macOS 13+ 与 Xcode Command Line Tools。克隆仓库后执行 <code>./scripts/package-release.sh 1.2.0</code>，构建产物在 <code>dist/MenubarCalendar.dmg</code>。</p>
+        <p>需要 macOS 13+ 与 Xcode Command Line Tools。克隆仓库后执行 <code>./scripts/package-release.sh 1.3.0</code>，构建产物在 <code>dist/MenubarCalendar.dmg</code>。</p>
       </details>
     </div>
   </section>

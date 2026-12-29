@@ -10,15 +10,15 @@
 #
 # Usage:
 #   ./scripts/package-release.sh [version]
-#   e.g. ./scripts/package-release.sh 1.2.0
-#   DMG_NAME=MenubarCalendar-1.2.0.dmg keeps an earlier DMG in dist/; upload a
+#   e.g. ./scripts/package-release.sh 1.3.0
+#   DMG_NAME=MenubarCalendar-1.3.0.dmg keeps an earlier DMG in dist/; upload a
 #   release under the default name, which the download page links to.
 #
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="MenubarCalendar"
-VERSION="${1:-${APP_VERSION:-1.2.0}}"
+VERSION="${1:-${APP_VERSION:-1.3.0}}"
 DIST_DIR="$PROJECT_DIR/dist"
 APP_BUNDLE="$PROJECT_DIR/.build/$APP_NAME.app"
 DMG_NAME="${DMG_NAME:-$APP_NAME.dmg}"
