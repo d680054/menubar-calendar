@@ -28,6 +28,16 @@ final class OverlayWindow: NSPanel {
         setFrame(frame, display: false)
     }
 
+    /// A click or a key puts the button hint away.
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown:
+            (contentView as? SelectionView)?.dismissHint()
+        default: break
+        }
+        super.sendEvent(event)
+    }
+
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         frameRect
     }

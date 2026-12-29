@@ -11,6 +11,8 @@ private final class LockButton: NSButton {
 
 final class SizeLabel: NSView {
     var onToggleLock: (() -> Void)?
+    private(set) var locked = false
+    var lockFrame: CGRect { lock.frame }
 
     private let widthText = NSTextField(labelWithString: "")
     private let heightText = NSTextField(labelWithString: "")
@@ -40,11 +42,11 @@ final class SizeLabel: NSView {
     func update(size: CGSize, locked: Bool) {
         widthText.stringValue = "\(Int(size.width.rounded()))"
         heightText.stringValue = "\(Int(size.height.rounded())) pt"
-        let name = screenshotText(locked ? "取消锁定比例" : "锁定比例",
-                                  locked ? "Unlock aspect ratio" : "Lock aspect ratio")
+        self.locked = locked
+        let name = CaptureCommand.ratioLock.name(chinese: screenshotText("zh", "en") == "zh", locked: locked)
         lock.image = NSImage(systemSymbolName: locked ? "lock.fill" : "lock.open",
                              accessibilityDescription: name)
-        lock.toolTip = name
+        lock.setAccessibilityLabel(name)
         lock.alphaValue = locked ? 1 : 0.7
 
         widthText.sizeToFit()

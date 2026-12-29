@@ -154,8 +154,9 @@ struct PopoverContentView: View {
                 openSettingsAction: openSettings
             )
             .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            // The month buttons make the row 4 pt taller than its text.
+            .padding(.top, 8)
+            .padding(.bottom, 4)
 
             Divider()
 
@@ -311,22 +312,22 @@ struct MonthHeaderView: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundColor(GlassPalette.primary)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 0) {
                 Button(action: previousMonth) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(GlassPalette.primary)
-                        .frame(width: 18, height: 18)
+                        .navTarget()
                 }
                 .buttonStyle(.plain)
+                .padding(.leading, -2.5) // The arrow stays where it was.
 
                 // Jump back to today.
                 Button(action: goToToday) {
                     Circle()
                         .fill(GlassPalette.primary)
                         .frame(width: 6, height: 6)
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
+                        .navTarget()
                 }
                 .buttonStyle(.plain)
                 .help(language == "zh" ? "回到今天" : "Jump to today")
@@ -335,7 +336,7 @@ struct MonthHeaderView: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(GlassPalette.primary)
-                        .frame(width: 18, height: 18)
+                        .navTarget()
                 }
                 .buttonStyle(.plain)
 
@@ -376,6 +377,13 @@ struct MonthHeaderView: View {
         withAnimation(.easeInOut(duration: 0.2)) {
             NotificationCenter.default.post(name: .calendarPanelWillShow, object: nil)
         }
+    }
+}
+
+private extension View {
+    /// A month button, 23 pt square to click.
+    func navTarget() -> some View {
+        frame(width: 23, height: 23).contentShape(Rectangle())
     }
 }
 

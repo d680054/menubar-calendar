@@ -29,6 +29,9 @@ final class SelectionView: NSView {
     private let sizeLabel = SizeLabel()
     private let notice = NSTextField(labelWithString: "")
     private let magnifier: MagnifierView
+    let hintView = HintView()
+    private var hints = HintTimer<CaptureCommand>()
+    private var hintWork: DispatchWorkItem?
 
     init(session: CaptureSession, display: Int) {
         self.session = session
@@ -111,6 +114,7 @@ final class SelectionView: NSView {
         addSubview(pinButton)
         addSubview(magnifier)
         addSubview(notice)
+        addSubview(hintView)
         // The session is still being built; it calls refresh() on first input.
         dim.path = CGPath(rect: bounds, transform: nil)
     }
@@ -197,6 +201,84 @@ final class SelectionView: NSView {
             notice.isHidden = true
         }
         refreshMagnifier(container: container)
+        refreshHint()
+    }
+
+    // MARK: Button hints
+
+    /// The visible button at `point` (view coordinates).
+    private func hintTarget(at point: CGPoint) -> CaptureCommand? {
+        if !pinButton.isHidden, pinButton.frame.contains(point) { return .pin }
+        if !sizeLabel.isHidden, sizeLabel.lockFrame.offsetBy(dx: sizeLabel.frame.minX,
+                                                             dy: sizeLabel.frame.minY).contains(point) {
+            return .ratioLock
+        }
+        if !popover.isHidden, popover.frame.contains(point) { return nil }
+        if !toolbar.isHidden, toolbar.frame.contains(point) {
+            return toolbar.button(at: CGPoint(x: point.x - toolbar.frame.minX,
+                                              y: point.y - toolbar.frame.minY))?.command
+        }
+        return nil
+    }
+
+    /// The pointer is at `point`, or has left (nil).
+    func hover(at point: CGPoint?) {
+        hints.pointer(over: point.flatMap(hintTarget(at:)), at: ProcessInfo.processInfo.systemUptime)
+        refreshHint()
+        hintWork?.cancel()
+        hintWork = nil
+        guard let deadline = hints.deadline else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.hints.tick(at: ProcessInfo.processInfo.systemUptime)
+                self.refreshHint()
+            }
+        }
+        hintWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(deadline - ProcessInfo.processInfo.systemUptime, 0),
+                                      execute: work)
+    }
+
+    func dismissHint() {
+        hintWork?.cancel()
+        hintWork = nil
+        hints.dismiss()
+        hintView.isHidden = true
+    }
+
+    /// A visible button and the control it is part of, in view coordinates.
+    func buttonFrame(_ command: CaptureCommand) -> (button: CGRect, bar: CGRect)? {
+        switch command {
+        case .pin:
+            return pinButton.isHidden ? nil : (pinButton.frame, pinButton.frame)
+        case .ratioLock:
+            let lock = sizeLabel.lockFrame.offsetBy(dx: sizeLabel.frame.minX, dy: sizeLabel.frame.minY)
+            return sizeLabel.isHidden ? nil : (lock, sizeLabel.frame)
+        default:
+            guard !toolbar.isHidden, let frame = toolbar.frame(of: command) else { return nil }
+            return (frame.offsetBy(dx: toolbar.frame.minX, dy: toolbar.frame.minY), toolbar.frame)
+        }
+    }
+
+    /// Shows or moves the hint to match the controls as they are now.
+    private func refreshHint() {
+        guard let command = hints.shown else {
+            hintView.isHidden = true
+            return
+        }
+        guard let (button, bar) = buttonFrame(command) else { return dismissHint() }
+        let disabled = toolbar.button(at: CGPoint(x: button.midX - toolbar.frame.minX,
+                                                  y: button.midY - toolbar.frame.minY))?.enabled == false
+        hintView.text = command.hint(chinese: screenshotText("zh", "en") == "zh",
+                                     locked: sizeLabel.locked, disabled: disabled)
+        let obstacles = [toolbar, popover, pinButton, sizeLabel]
+            .filter { !$0.isHidden && $0.frame != bar }.map(\.frame)
+        let container = CGRect(x: 0, y: 0, width: bounds.width,
+                               height: bounds.height - session.displays[display].topInset)
+        hintView.setFrameOrigin(SelectionGeometry.hintOrigin(
+            button: button, bar: bar, hint: hintView.frame.size, obstacles: obstacles, container: container))
+        hintView.isHidden = false
     }
 
     private func refreshMarks(selected: CGRect?) {
@@ -373,6 +455,11 @@ final class SelectionView: NSView {
         let point = globalPoint(event)
         session.pointerMoved(to: point, display: display)
         setCursor(at: point)
+        hover(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hover(at: nil)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -408,6 +495,7 @@ final class SelectionView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     override func keyDown(with event: NSEvent) {
+        dismissHint()
         // While typing, every key belongs to the text view.
         guard session.editing == nil else { return }
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
@@ -427,38 +515,38 @@ final class SelectionView: NSView {
             case "f": session.selectFullDisplay()
             case "r": session.selectLastRegion()
             case "c": session.copyColor()
-            case "1": session.choose(.rectangle)
-            case "2": session.choose(.ellipse)
-            case "3": session.choose(.line)
-            case "4": session.choose(.arrow)
-            case "5": session.choose(.pencil)
-            case "6": session.choose(.pixelate)
-            case "7": session.choose(.text)
-            case "8": session.choose(.number)
-            case "9": session.choose(.highlight)
-            case "0": session.choose(.cover)
-            case "t": session.pin()
-            case "o": session.recognizeText()
-            case "l": session.translate()
-            case "p": session.openInPreview()
-            case "s": session.startScrolling()
-            case "`" where session.drawing.tool != .select: session.choose(.select)
-            default: break
+            case let key?: CaptureCommand.plain(key).map(run)
+            case nil: break
             }
+        }
+    }
+
+    /// The commands that have a key of their own.
+    private func run(_ command: CaptureCommand) {
+        switch command {
+        case .tool(.select): if session.drawing.tool != .select { session.choose(.select) }
+        case .tool(let tool): session.choose(tool)
+        case .pin: session.pin()
+        case .recognize: session.recognizeText()
+        case .translate: session.translate()
+        case .preview: session.openInPreview()
+        case .scroll: session.startScrolling()
+        case .undo, .cancel, .save, .copy, .ratioLock: break
         }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        if modifiers.subtracting(.option) == .command, key == "s" {
+        dismissHint()
+        if modifiers.subtracting(.option) == .command, CaptureCommand.save.key == .command(key) {
             session.save(option: modifiers.contains(.option))
             return true
         }
         if session.editing != nil {
             // We are not the active app, so the Edit menu does not get these.
             if let editor, editor.handleCommand(key: key, modifiers: modifiers) { return true }
-        } else if key == "z", modifiers == .command {
+        } else if CaptureCommand.undo.key == .command(key), modifiers == .command {
             session.undo()
             return true
         } else if key == "z", modifiers == [.command, .shift] {

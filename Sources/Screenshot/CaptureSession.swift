@@ -802,7 +802,10 @@ final class CaptureSession {
         ScreenshotSettings.shared.coverColor = drawing.coverColor
         ScreenshotSettings.shared.markSizes = drawing.sizes
         editing = nil
-        views.forEach { $0.discardEditor() }
+        views.forEach {
+            $0.discardEditor()
+            $0.dismissHint()
+        }
         overlays.forEach { $0.orderOut(nil) }
         overlays = []
         NSCursor.arrow.set()

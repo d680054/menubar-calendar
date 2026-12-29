@@ -178,6 +178,33 @@ enum SelectionGeometry {
         return CGPoint(x: x, y: preferAbove && fitsAbove ? above : fitsBelow ? below : above)
     }
 
+    /// Where the hint for `button` goes, `bar` being the control it is part
+    /// of: below the bar, else above it, else the nearest free place; on the
+    /// display and clear of the button and the other controls.
+    static func hintOrigin(button: CGRect, bar: CGRect, hint: CGSize, obstacles: [CGRect],
+                           container: CGRect, gap: CGFloat = 6) -> CGPoint {
+        func clampedX(_ x: CGFloat) -> CGFloat { min(max(x, container.minX), container.maxX - hint.width) }
+        func clampedY(_ y: CGFloat) -> CGFloat { min(max(y, container.minY), container.maxY - hint.height) }
+        let x = clampedX(button.midX - hint.width / 2), y = clampedY(button.midY - hint.height / 2)
+        let blocks = [button, bar] + obstacles
+        var candidates: [CGPoint] = []
+        for block in [bar] + obstacles {
+            candidates.append(CGPoint(x: x, y: block.minY - gap - hint.height))
+            candidates.append(CGPoint(x: x, y: block.maxY + gap))
+        }
+        for block in [bar] + obstacles {
+            candidates.append(CGPoint(x: block.minX - gap - hint.width, y: y))
+            candidates.append(CGPoint(x: block.maxX + gap, y: y))
+        }
+        func free(_ origin: CGPoint, of blocks: [CGRect]) -> Bool {
+            let frame = CGRect(origin: origin, size: hint)
+            return container.contains(frame) && !blocks.contains { frame.intersects($0) }
+        }
+        return candidates.first { free($0, of: blocks) }
+            ?? candidates.first { free($0, of: [button]) }
+            ?? CGPoint(x: x, y: clampedY(bar.minY - gap - hint.height))
+    }
+
     /// Magnifier origin: below and right of the pointer, flipped at edges.
     static func magnifierOrigin(pointer: CGPoint, size: CGSize, container: CGRect,
                                 offset: CGFloat = 20) -> CGPoint {

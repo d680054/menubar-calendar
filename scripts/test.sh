@@ -56,6 +56,19 @@ swiftc -O \
 
 "$OUT/capture-route-tests"
 
+# The button hints and their keys, on the real capture screen's views.
+swiftc -O \
+    -module-cache-path "$PROJECT_DIR/.build/mc26" \
+    -sdk "$SDK_PATH" \
+    -target "$TEST_ARCH-apple-macos13.0" \
+    "$PROJECT_DIR"/Sources/ScreenshotCore/*.swift \
+    "${CAPTURE_SOURCES[@]}" \
+    "$PROJECT_DIR"/Tests/HintTests/main.swift \
+    -o "$OUT/hint-tests"
+
+"$OUT/hint-tests"
+defaults delete hint-tests >/dev/null 2>&1 || true
+
 # Translation: the rules, the states and the window, with a fake translator.
 swiftc -O \
     -module-cache-path "$PROJECT_DIR/.build/mc26" \

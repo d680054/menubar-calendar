@@ -23,6 +23,7 @@ final class CaptureToolbar: NSView {
 
     private static let step: CGFloat = 34
     private var tools: [(MarkTool, NSButton)] = []
+    private var buttons: [(CaptureCommand, NSButton)] = []
     private var undo: NSButton!
 
     init() {
@@ -32,20 +33,21 @@ final class CaptureToolbar: NSView {
         layer?.cornerRadius = 20
 
         var x: CGFloat = 10
-        func add(_ symbol: String, _ zh: String, _ en: String, _ action: Selector) -> NSButton {
+        func add(_ command: CaptureCommand, _ symbol: String, _ action: Selector) -> NSButton {
             let button = ToolbarButton(frame: CGRect(x: x, y: 3, width: Self.step, height: 34))
-            let name = screenshotText(zh, en)
+            let name = command.name(chinese: screenshotText("zh", "en") == "zh")
             button.image = symbol.isEmpty ? Self.textIcon(name)
                 : NSImage(systemSymbolName: symbol, accessibilityDescription: name)?
                     .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 16, weight: .regular))
             button.imagePosition = .imageOnly
             button.isBordered = false
             button.contentTintColor = .black
-            button.toolTip = name
+            button.setAccessibilityLabel(name)
             button.refusesFirstResponder = true
             button.target = self
             button.action = action
             addSubview(button)
+            buttons.append((command, button))
             x += Self.step
             return button
         }
@@ -57,34 +59,37 @@ final class CaptureToolbar: NSView {
             x += 9
         }
 
-        let items: [(MarkTool, String, String, String)] = [
-            (.rectangle, "rectangle", "矩形 (1)", "Rectangle (1)"),
-            (.ellipse, "circle", "椭圆 (2)", "Ellipse (2)"),
-            (.line, "line.diagonal", "直线 (3)", "Line (3)"),
-            (.arrow, "arrow.up.right", "箭头 (4)", "Arrow (4)"),
-            (.pencil, "pencil", "画笔 (5)", "Pencil (5)"),
-            (.pixelate, "squareshape.split.3x3", "马赛克 (6)", "Pixelate (6)"),
-            (.cover, "rectangle.fill", "实心遮盖 (0)", "Solid cover (0)"),
-            // Drawn as a word: see `textIcon`. The name is English in both languages.
-            (.text, "", "Text", "Text"),
-            (.number, "1.circle", "序号 (8)", "Numbered marker (8)"),
-            (.highlight, "rectangle.inset.filled", "高亮 (9)", "Highlight (9)")
+        let items: [(MarkTool, String)] = [
+            (.rectangle, "rectangle"), (.ellipse, "circle"), (.line, "line.diagonal"),
+            (.arrow, "arrow.up.right"), (.pencil, "pencil"), (.pixelate, "squareshape.split.3x3"),
+            (.cover, "rectangle.fill"),
+            // Drawn as a word: see `textIcon`.
+            (.text, ""), (.number, "1.circle"), (.highlight, "rectangle.inset.filled")
         ]
         for item in items {
-            tools.append((item.0, add(item.1, item.2, item.3, #selector(toolPressed(_:)))))
+            tools.append((item.0, add(.tool(item.0), item.1, #selector(toolPressed(_:)))))
         }
         divider()
-        undo = add("arrow.uturn.backward", "撤销 (⌘Z)", "Undo (⌘Z)", #selector(undoPressed))
+        undo = add(.undo, "arrow.uturn.backward", #selector(undoPressed))
         divider()
-        add("xmark", "取消", "Cancel", #selector(cancelPressed)).contentTintColor = .systemRed
-        _ = add("text.viewfinder", "识别文字 (O)", "Recognise text (O)", #selector(recognizePressed))
+        add(.cancel, "xmark", #selector(cancelPressed)).contentTintColor = .systemRed
+        _ = add(.recognize, "text.viewfinder", #selector(recognizePressed))
         // Not a `translate` symbol: those are localised and draw Chinese.
-        _ = add("globe", "翻译 (L)", "Translate (L)", #selector(translatePressed))
-        _ = add("macwindow", "用预览打开 (P)", "Open in Preview (P)", #selector(previewPressed))
-        scroll = add("arrow.up.and.down.square", "滚动截图 (S)", "Scrolling capture (S)", #selector(scrollPressed))
-        _ = add("square.and.arrow.down", "保存 (⌘S)", "Save (⌘S)", #selector(savePressed))
-        _ = add("doc.on.doc", "复制 (回车)", "Copy (Return)", #selector(copyPressed))
+        _ = add(.translate, "globe", #selector(translatePressed))
+        _ = add(.preview, "macwindow", #selector(previewPressed))
+        scroll = add(.scroll, "arrow.up.and.down.square", #selector(scrollPressed))
+        _ = add(.save, "square.and.arrow.down", #selector(savePressed))
+        _ = add(.copy, "doc.on.doc", #selector(copyPressed))
         setFrameSize(CGSize(width: x + 10, height: 40))
+    }
+
+    /// The button at `point` (toolbar coordinates), disabled ones included.
+    func button(at point: CGPoint) -> (command: CaptureCommand, frame: CGRect, enabled: Bool)? {
+        buttons.first { $0.1.frame.contains(point) }.map { ($0.0, $0.1.frame, $0.1.isEnabled) }
+    }
+
+    func frame(of command: CaptureCommand) -> CGRect? {
+        buttons.first { $0.0 == command }?.1.frame
     }
 
     /// The word "Text" as a template image, so it tints like the symbols. The
@@ -109,8 +114,6 @@ final class CaptureToolbar: NSView {
 
     func update(active: MarkTool, canUndo: Bool, canScroll: Bool = true) {
         scroll.isEnabled = canScroll
-        scroll.toolTip = canScroll ? screenshotText("滚动截图 (S)", "Scrolling capture (S)")
-            : screenshotText("已有标注时不能滚动截图", "Scrolling capture is not available once you have drawn")
         for (tool, button) in tools {
             button.contentTintColor = tool == active ? .systemBlue : .black
         }
@@ -149,13 +152,13 @@ final class PinButton: NSButton {
         wantsLayer = true
         layer?.backgroundColor = NSColor.white.cgColor
         layer?.cornerRadius = 17
-        let name = screenshotText("钉在屏幕上 (T)", "Pin to screen (T)")
+        let name = CaptureCommand.pin.name(chinese: screenshotText("zh", "en") == "zh")
         image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: name)?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 16, weight: .regular))
         imagePosition = .imageOnly
         isBordered = false
         contentTintColor = .black
-        toolTip = name
+        setAccessibilityLabel(name)
         refusesFirstResponder = true
         target = self
         action = #selector(pressed)
