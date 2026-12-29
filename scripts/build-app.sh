@@ -10,7 +10,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$PROJECT_DIR/.build"
 APP_NAME="MenubarCalendar"
 BUNDLE_ID="com.example.menubar-calendar"  # Replace before App Store submission.
-APP_VERSION="${APP_VERSION:-1.3.0}"
+APP_VERSION="${APP_VERSION:-1.3.1}"
 # Universal (Apple silicon and Intel) unless narrowed for a quick development
 # build, e.g. BUILD_ARCHS=arm64. package-release.sh only accepts universal.
 BUILD_ARCHS="${BUILD_ARCHS:-arm64 x86_64}"
