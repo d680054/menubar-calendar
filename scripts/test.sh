@@ -81,3 +81,22 @@ swiftc -O \
 
 "$OUT/translation-tests"
 defaults delete translation-tests >/dev/null 2>&1 || true
+
+# Opening Settings, through the app delegate. A copy of the sources without the
+# app's entry point and with its own data folder, so nothing real is touched.
+cp -R "$PROJECT_DIR/Sources" "$OUT/app"
+sed -i '' '/^@main$/d' "$OUT/app/App/MenubarCalendarApp.swift"
+sed -i '' 's/directoryName: String = "MenubarCalendar"/directoryName: String = "MenubarCalendarSettingsTest"/' \
+    "$OUT/app/CalendarCore/EventStore.swift"
+grep -q MenubarCalendarSettingsTest "$OUT/app/CalendarCore/EventStore.swift"
+swiftc -O \
+    -module-cache-path "$PROJECT_DIR/.build/mc26" \
+    -sdk "$SDK_PATH" \
+    -target "$TEST_ARCH-apple-macos13.0" \
+    "$OUT"/app/*/*.swift \
+    "$PROJECT_DIR"/Tests/SettingsWindowTests/main.swift \
+    -o "$OUT/settings-window-tests"
+
+"$OUT/settings-window-tests"
+defaults delete settings-window-tests >/dev/null 2>&1 || true
+rm -rf "$HOME/Library/Application Support/MenubarCalendarSettingsTest"

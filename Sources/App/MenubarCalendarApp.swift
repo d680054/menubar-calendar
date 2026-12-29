@@ -7,6 +7,7 @@
 import SwiftUI
 import AppKit
 import ServiceManagement
+import os
 
 @main
 struct MenubarCalendarApp: App {
@@ -127,6 +128,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var escapeMonitor: Any?
     private var titleUpdateTimer: Timer?
     private var settingsWindow: NSWindow?
+    private static let settingsSize = NSSize(width: 480, height: 560)
+    private static let settingsLog = Logger(subsystem: "com.example.menubar-calendar", category: "settings")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Agent app — no dock icon.
@@ -515,8 +518,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         closePanel()
         // If window already exists and is visible, just bring it to front.
         if let existingWindow = settingsWindow, existingWindow.isVisible {
-            existingWindow.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            bringForward(existingWindow)
             return
         }
 
@@ -530,11 +532,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Standard titled window (no fullSizeContentView): the system titlebar owns
         // its own area, so the traffic-light buttons always receive clicks and the
         // SwiftUI content can never intercept them.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 560),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.settingsSize),
                               styleMask: [.titled, .closable],
                               backing: .buffered,
                               defer: false)
         window.contentViewController = hostingController
+        // The assignment resizes the window to the hosting view, which has no
+        // size yet: zero wide, so nothing to see. macOS 27 grows it on ordering
+        // front; macOS 15.7.4 does not, and nothing appeared there.
+        window.setContentSize(Self.settingsSize)
         window.identifier = NSUserInterfaceItemIdentifier("settings")
         // Never restore a saved frame: with isRestorable left on, macOS keeps the
         // last closed position for this identifier and reopens the window there.
@@ -554,8 +560,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // before we compute the centered origin.
         window.contentView?.layoutSubtreeIfNeeded()
         centerSettingsWindow(window)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        bringForward(window)
 
         // Re-assert the centered frame on several early runloop ticks: SwiftUI
         // can settle the window's real size a few ticks after ordering front
@@ -564,10 +569,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // grow down-right from the screen center.
         for delay in [0.0, 0.05, 0.15, 0.35, 0.6] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                // For finding out what happened on a Mac we cannot try.
+                if delay == 0.6 {
+                    Self.settingsLog.notice("""
+                        settings window: \(NSStringFromRect(window.frame), privacy: .public) \
+                        visible \(window.isVisible, privacy: .public) key \(window.isKeyWindow, privacy: .public)
+                        """)
+                }
                 guard let win = self?.settingsWindow, win === window, win.isVisible else { return }
                 self?.centerSettingsWindow(win)
             }
         }
+    }
+
+    /// Above other apps' windows even if macOS 14 or later declines to make
+    /// this menu bar app the active one.
+    private func bringForward(_ window: NSWindow) {
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// Places the window dead-center on the main screen (true geometric center;
@@ -576,13 +596,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func centerSettingsWindow(_ window: NSWindow) {
         let size = window.frame.size
         guard size.width > 50, size.height > 50 else { return }
-        guard let screenFrame = NSScreen.main?.frame else {
+        guard let screen = NSScreen.main else {
             window.center()
             return
         }
-        let origin = NSPoint(x: screenFrame.midX - size.width / 2,
-                             y: screenFrame.midY - size.height / 2)
-        window.setFrameOrigin(origin)
+        window.setFrameOrigin(Self.centeredOrigin(size, screen: screen.frame, visible: screen.visibleFrame))
+    }
+
+    /// The screen's centre, kept clear of the menu bar and Dock. A window too
+    /// tall for the screen keeps its title bar on it.
+    static func centeredOrigin(_ size: NSSize, screen: NSRect, visible: NSRect) -> NSPoint {
+        NSPoint(x: max(min(screen.midX - size.width / 2, visible.maxX - size.width), visible.minX),
+                y: min(max(screen.midY - size.height / 2, visible.minY), visible.maxY - size.height))
     }
 
     @objc private func handleUpdateMenuBarTitle(_ notification: Notification) {
